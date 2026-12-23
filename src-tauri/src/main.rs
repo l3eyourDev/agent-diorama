@@ -1,10 +1,18 @@
 //! The window and the small set of read and save requests that the page may make.
 //! The page talks to this program only through the `office` address inside its own window: there is no network port.
+//! Two connections can be opened, and only when the user asks: `chat.rs` to OpenBot on this computer, when messages are allowed,
+//! and `player.rs` to YouTube, when the user presses play on a link of their own.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod notify;
+mod player;
+
 use agent_diorama::{
+    chat::{self, Chat, Stop},
     data::{self, View},
+    menu,
     store::{self, Store},
+    tube,
 };
 use base64::Engine;
 use serde_json::{json, Value};
@@ -13,7 +21,10 @@ use std::{
     borrow::Cow,
     fs,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
 };
 use tauri::{
     http::{Request, Response},
@@ -29,6 +40,7 @@ struct Office {
     root: PathBuf,
     store: Store,
     write: Mutex<()>,
+    chat: Chat,
 }
 
 type Reply = Response<Cow<'static, [u8]>>;
@@ -58,6 +70,11 @@ fn kind_of(p: &str) -> Option<&'static str> {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "svg" => "image/svg+xml",
+        "mp3" => "audio/mpeg",
+        "ogg" => "audio/ogg",
+        "wav" => "audio/wav",
+        "m4a" => "audio/mp4",
+        "flac" => "audio/flac",
         _ => return None,
     })
 }
@@ -75,6 +92,15 @@ fn decode(s: &str) -> Option<String> {
         }
     }
     String::from_utf8(out).ok()
+}
+
+/// One value from the part of an address after the question mark.
+fn part(query: &str, key: &str) -> String {
+    query.split('&').filter_map(|p| p.split_once('=')).find(|p| p.0 == key).and_then(|p| decode(p.1)).unwrap_or_default()
+}
+
+fn read(r: data::Res<Value>) -> Reply {
+    r.map_or_else(|p| reply(503, "application/json", p.json().to_string().into_bytes()), answer)
 }
 
 /// A file below `root`, or nothing. Every part must be a plain name, and the real place must still be below `root`.
@@ -123,7 +149,7 @@ impl Office {
         // the import map is the only script inside the page: allow exactly this text
         let map = html.split_once("<script type=\"importmap\">").and_then(|x| x.1.split_once("</script>")).map_or("", |x| x.0);
         let hash = base64::engine::general_purpose::STANDARD.encode(Sha256::digest(map.as_bytes()));
-        let csp = format!("default-src 'none'; script-src 'self' 'sha256-{hash}'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+        let csp = format!("default-src 'none'; script-src 'self' 'sha256-{hash}'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; media-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
         let mut r = reply(200, "text/html; charset=utf-8", html.into_bytes());
         r.headers_mut().insert("Content-Security-Policy", csp.parse().unwrap());
         r
@@ -138,15 +164,29 @@ impl Office {
                 return match call {
                     "status" => answer(self.status()),
                     "config" => answer(self.config()),
+                    "music" => answer(self.music()),
                     "lines" => self.lines(req.uri().query().unwrap_or("")),
+                    "usage" | "activity" | "routines" | "skills" | "library" | "talk" => self.menu(call, req.uri().query().unwrap_or("")),
                     _ => reply(404, "text/plain", vec![]),
                 };
             }
             let Ok(body) = serde_json::from_slice::<Value>(req.body()) else { return fail("not-json") };
-            return self.change(app, call, body).map_or_else(fail, answer);
+            return match call {
+                "chat" => answer(self.talk(&body).unwrap_or_else(|s| s.json())),
+                "reveal" => self.reveal(body["id"].as_str().unwrap_or("")).map_or_else(fail, answer),
+                _ => self.change(app, call, body).map_or_else(fail, answer),
+            };
         }
         if path.is_empty() || path == "index.html" {
             return self.page();
+        }
+        if let Some(name) = path.strip_prefix("music/") {
+            // a sound file directly in the folder that the user chose, nothing below it and nothing else
+            let file = self.music_dir().filter(|_| !name.contains('/')).and_then(|d| inside(&d, name)).and_then(|f| fs::read(f).ok());
+            return match (file, kind_of(name).filter(|k| k.starts_with("audio/"))) {
+                (Some(b), Some(k)) => reply(200, k, b),
+                _ => reply(404, "text/plain", vec![]),
+            };
         }
         let file = match path.strip_prefix("packs/") {
             // only a model that a checked manifest names
@@ -161,13 +201,61 @@ impl Office {
         }
     }
 
+    fn music_dir(&self) -> Option<PathBuf> {
+        self.store.get("settings.json")["musicDir"].as_str().filter(|p| !p.is_empty()).map(PathBuf::from)
+    }
+
+    /// The names of the user's own songs. The page gets no path of the folder's files, only their names.
+    fn music(&self) -> Value {
+        let Some(dir) = self.music_dir() else { return json!({"own": false, "files": []}) };
+        let mut names: Vec<String> = fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| kind_of(n).is_some_and(|k| k.starts_with("audio/")) && inside(&dir, n).is_some()).take(500).collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        json!({"own": true, "files": names})
+    }
+
     fn lines(&self, query: &str) -> Reply {
-        let get = |k: &str| query.split('&').filter_map(|p| p.split_once('=')).find(|p| p.0 == k).and_then(|p| decode(p.1)).unwrap_or_default();
         let Some(db) = self.db() else { return fail("missing") };
-        match data::lines(&db, &self.view(), &get("agent"), &get("before")) {
-            Ok(v) => answer(v),
-            Err(p) => reply(503, "application/json", p.json().to_string().into_bytes()),
+        read(data::lines(&db, &self.view(), &part(query, "agent"), &part(query, "before")))
+    }
+
+    fn menu(&self, what: &str, query: &str) -> Reply {
+        let Some(db) = self.db() else { return fail("missing") };
+        read(menu::read(&db, &self.view(), what, &part(query, "agent")))
+    }
+
+    /// A message to an agent. `do`: ready, send, check. The switch in the settings is checked here too, not only in the page.
+    fn talk(&self, b: &Value) -> Result<Value, Stop> {
+        let s = |k: &str| b[k].as_str().unwrap_or("");
+        let set = self.store.get("settings.json");
+        if set["chat"] != true || set["demo"] == true {
+            return Ok(json!({"state": "switch"}));
         }
+        let agent = s("agent");
+        if !self.db().is_some_and(|db| menu::open_to(&db, &self.view(), agent)) {
+            return Err(Stop::Bad);
+        }
+        match s("do") {
+            "ready" => self.chat.ready(agent).map(|_| json!({"state": "ready"})),
+            "send" => self.chat.send(agent, s("id"), s("text")),
+            "check" => self.chat.check(agent, s("delivery")),
+            _ => Err(Stop::Bad),
+        }
+    }
+
+    /// Shows a file of an agent in its folder. The file itself is never opened or started.
+    fn reveal(&self, id: &str) -> Result<Value, String> {
+        let p = self.db().and_then(|db| menu::place(&db, &self.view(), id)).ok_or("gone")?;
+        #[cfg(windows)]
+        let done = {
+            use std::os::windows::process::CommandExt;
+            std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn()
+        };
+        #[cfg(target_os = "macos")]
+        let done = std::process::Command::new("open").arg("-R").arg(&p).spawn();
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let done = std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(&p)).spawn();
+        done.map(|_| json!({"ok": true})).map_err(|e| e.to_string())
     }
 
     fn config(&self) -> Value {
@@ -176,6 +264,13 @@ impl Office {
     }
 
     fn change(&self, app: &tauri::AppHandle, call: &str, body: Value) -> Result<Value, String> {
+        if call == "tube" {
+            // the switch in the settings is the user's yes to a connection with YouTube
+            if body["do"] == "open" && self.store.get("settings.json")["tubeOn"] != true {
+                return Err("tube-off".into());
+            }
+            return player::call(app, &body);
+        }
         let _one = if call == "pick" { None } else { Some(self.write.lock().unwrap_or_else(|e| e.into_inner())) };
         let ok = json!({"ok": true});
         let (what, id) = call.split_once('/').unwrap_or((call, ""));
@@ -188,9 +283,11 @@ impl Office {
                 let old = self.store.get("settings.json");
                 let new = new.as_object_mut().ok_or("not-json")?;
                 // the page can go back to the automatic place, but a new place comes only from the file window
-                let auto = new.remove("dbPath").is_some_and(|v| v == "auto");
-                if let Some(p) = old["dbPath"].as_str().filter(|_| !auto) {
-                    new.insert("dbPath".into(), p.into());
+                for key in ["dbPath", "musicDir"] {
+                    let auto = new.remove(key).is_some_and(|v| v == "auto");
+                    if let Some(p) = old[key].as_str().filter(|_| !auto) {
+                        new.insert(key.into(), p.into());
+                    }
                 }
                 self.store.put("settings.json", &json!(new))?;
             }
@@ -203,6 +300,18 @@ impl Office {
                 let tool = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
                 std::process::Command::new(tool).arg(dir).spawn().map_err(|e| e.to_string())?;
             }
+            ("full", "") => {
+                let w = app.get_webview_window("main").ok_or("no-window")?;
+                w.set_fullscreen(body["on"] == true).map_err(|e| e.to_string())?;
+            }
+            ("link", "") => return tube::read(body["link"].as_str().unwrap_or("")).map_err(String::from),
+            // two fixed pages, in the user's own browser
+            ("web", "") => player::outside(match body["what"].as_str() {
+                Some("terms") => "https://www.youtube.com/t/terms",
+                Some("privacy") => "https://policies.google.com/privacy",
+                _ => return Err("unknown".into()),
+            }),
+            ("notify", "") => return Ok(json!({"shown": notify::test(app, &self.store.get("settings.json"))?})),
             ("pick", "") => return self.pick(app, &body),
             _ => return Err("unknown".into()),
         }
@@ -224,6 +333,14 @@ impl Office {
                 let mut s = self.store.get("settings.json");
                 s["dbPath"] = p.display().to_string().into();
                 s["demo"] = false.into();
+                self.store.put("settings.json", &s)?;
+                Ok(json!({"ok": true}))
+            }
+            "music" => {
+                let Some(p) = d.pick_folder() else { return Ok(none) };
+                let _one = self.write.lock().unwrap_or_else(|e| e.into_inner());
+                let mut s = self.store.get("settings.json");
+                s["musicDir"] = p.display().to_string().into();
                 self.store.put("settings.json", &s)?;
                 Ok(json!({"ok": true}))
             }
@@ -268,20 +385,14 @@ fn quiet(c: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Control
 fn main() {
     tauri::Builder::default()
         // must stay the first plugin: a second start ends here and only brings the open window to the front
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| notify::front(app)))
         .register_asynchronous_uri_scheme_protocol("office", |ctx, req, out| {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || out.respond(app.state::<Office>().handle(&app, req)));
         })
         .setup(|app| {
             let dir = app.path().app_config_dir()?;
-            app.manage(Office { root: root(app), store: Store::new(dir), write: Mutex::new(()) });
+            app.manage(Office { root: root(app), store: Store::new(dir), write: Mutex::new(()), chat: Chat::new(chat::find_dir()) });
             let url: tauri::Url = "office://localhost/".parse()?;
             let _window = WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(url))
                 .title("Agent Diorama")
@@ -292,9 +403,25 @@ fn main() {
                 .on_navigation(|u| u.scheme() == "office" || u.host_str() == Some("office.localhost"))
                 .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
                 .on_download(|_, _| false)
+                // a new or reloaded page knows of no player, so none may go on
+                .on_page_load(|w, _| player::stop(w.app_handle()))
                 .build()?;
             #[cfg(windows)]
             _window.with_webview(|v| quiet(&v.controller()))?;
+            // WebView2 does not always tell the page that its window is minimised. The page must stop drawing then.
+            let (w, was) = (_window.clone(), AtomicBool::new(false));
+            _window.on_window_event(move |e| {
+                if let tauri::WindowEvent::Resized(_) = e {
+                    let now = w.is_minimized().unwrap_or(false);
+                    if now {
+                        player::stop(w.app_handle());
+                    }
+                    if was.swap(now, Ordering::Relaxed) != now {
+                        let _ = w.eval(format!("window.diorama?.small?.({now})"));
+                    }
+                }
+            });
+            notify::start(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())

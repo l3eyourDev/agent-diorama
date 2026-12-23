@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>-</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0b0d}iframe,#p{display:block;width:100%;height:100%;border:0}</style>
+<div id="p"></div>
+<script>
+// The player's own page. It holds YouTube's official player, nothing else, and lies over nothing and under nothing.
+// It cannot call the program. It says what happens with a few numbers in its title.
+let P = null, Q = [], i = 0, s = 3, e = 0, bad = 0, sound = [70, false], wait = 0, alone = false;
+const say = (a, b = e) => { s = a; e = b; document.title = JSON.stringify({ s, i, e, f: +!!document.fullscreenElement }); };
+const late = () => { clearTimeout(wait); wait = setTimeout(() => say(0, 1000), 20000); };
+const loud = () => { if (!P?.setVolume) return; P.setVolume(sound[0]); sound[1] ? P.mute() : P.unMute(); };
+function open() {                                     // a link with a video and a playlist starts the playlist at that video
+  const q = Q[i]; late(); say(3); loud();
+  if (q.l && !alone) P.loadPlaylist({ listType: 'playlist', list: q.l, index: 0 }); else P.loadVideoById(q.v);
+}
+function skip(by = 1) { alone = false; i = (i + by + Q.length) % Q.length; open(); }
+const many = () => (Q[i].l && !alone && P.getPlaylist?.()) || [];
+function next(by = 1) { const k = P.getPlaylistIndex?.() + by; if (many().length && k >= 0 && k < many().length) { late(); say(3); P.playVideoAt(k); } else skip(by); }
+function start(list, at, vol, mute) {
+  Q = list; i = at; sound = [vol, mute]; const q = Q[i]; say(3, 0); late();
+  window.onYouTubeIframeAPIReady = () => {
+    let first = q.l && q.v;
+    P = new YT.Player('p', { host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', ...(q.l ? {} : { videoId: q.v }),
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: location.origin, widget_referrer: location.origin, ...(q.l ? { listType: 'playlist', list: q.l } : {}) },
+      events: {
+        onReady: () => { loud(); P.playVideo(); },
+        onStateChange: ({ data: d }) => {
+          if (d === 1) { clearTimeout(wait); bad = 0; if (first) { first = false; const k = many().indexOf(Q[i].v); if (k > 0 && k !== P.getPlaylistIndex()) return P.playVideoAt(k); } say(1, 0); }
+          else if (d === 2) { clearTimeout(wait); say(2); } else if (d === 3) { late(); say(3); }
+          else if (d === 0) { const l = many(); if (!l.length || P.getPlaylistIndex() >= l.length - 1) skip(); }
+        },
+        onError: ({ data: d }) => {                     // say it, then go on by itself; stop when nothing at all plays
+          clearTimeout(wait); bad++; const size = Math.max(Q.length, many().length);
+          if (Q[i].l && Q[i].v && !alone && !many().length) { alone = true; say(3, d); return setTimeout(open, 600); }
+          if (bad > Math.min(size, 5) || size < 2) return say(0, d); say(3, d); setTimeout(() => next(), 3500);
+        },
+      } });
+  };
+  const j = document.createElement('script'); j.src = 'https://www.youtube.com/iframe_api'; j.onerror = () => { clearTimeout(wait); say(0, 1000); }; document.head.append(j);
+}
+document.addEventListener('fullscreenchange', () => say(s));
+addEventListener('offline', () => say(s === 1 ? 1 : 0, 1000));
+</script></html>

@@ -1,6 +1,6 @@
 [package]
 name = "agent-diorama"
-version = "0.2.0"
+version = "0.3.0"
 description = "Unofficial 3D companion for OpenBot: see your agents work in a tiny building you design"
 edition = "2021"
 authors = ["l3eyourDev"]
@@ -25,7 +25,10 @@ tauri-plugin-single-instance = "2"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
+# the same version that tauri uses: only for the YouTube player, which must stay outside of tauri
+wry = { version = "0.58", default-features = false }
 windows-core = "0.62"
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Media_Audio"] }
 
 [dev-dependencies]
 tempfile = "3"

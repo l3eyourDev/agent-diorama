@@ -117,10 +117,11 @@ export class Person {
     if (this.ww > 0.01 && this.gait) this.step();
     if (this.typing) this.type();
     if (this.snap) { this.sk += dt / this.sd; const k = Math.min(1, this.sk), e = k * k * (3 - 2 * k); this.bones.forEach((b, i) => { qa.copy(this.snap[i]); b.quaternion.copy(qa.slerp(b.quaternion, e)); }); this.bones[0].position.lerpVectors(this.snapP, this.bones[0].position, e); if (k >= 1) this.snap = null; else this.ground(); }
-    if (this.rw > 0.01) this.reach();
+    if (this.hw !== this.up) this.hw = this.up > this.hw ? Math.min(this.up, this.hw + dt * 1.8) : Math.max(this.up, this.hw - dt * 1.8);
+    if (this.rw > 0.01) this.reach(); else if (this.hw > 0.01) this.raise();
   }
   // ---- walking: the step follows the distance on the floor, so the feet do not slide
-  ww = 0; wt = 0; dist = 0; rw = 0;
+  ww = 0; wt = 0; dist = 0; rw = 0; hw = 0; up = 0;
   async walkClip(n) { const c = await clip(`${this.g}_${n}`); await this.loading; this.gait = { c, map: c.bones.map((x) => this.by[x] || null) }; this.speed = (c.stride * this.hip * c.fps) / (c.n - 1); }
   step() {
     const { c, map } = this.gait, f = ((this.dist / (c.stride * this.hip)) % 1) * (c.n - 1), i = f | 0, w = f - i, w1 = this.ww, q = c.a.q;
@@ -133,6 +134,14 @@ export class Person {
     const D = v2.subVectors(T, S), d = Math.min(D.length(), (L1 + L2) * 0.995); D.normalize(); const x = (L1 * L1 - L2 * L2 + d * d) / (2 * d), y = Math.sqrt(Math.max(0, L1 * L1 - x * x)), P = v3.set(-0.5, -1, -0.2).transformDirection(R.matrixWorld); P.addScaledVector(D, -P.dot(D)).normalize(); const E = v3.copy(P).multiplyScalar(y).addScaledVector(D, x).add(S);
     this.aim(a.U, a.F.position, v4.subVectors(E, S).normalize()); const F = a.F.getWorldPosition(v1); this.aim(a.F, a.H.position, v4.subVectors(T, F).normalize()); a.H.quaternion.slerp(qa.identity(), 0.6);
     [a.U, a.F, a.H].forEach((b, i) => { qa.copy(b.quaternion); b.quaternion.copy(old[i].slerp(qa, this.rw)); });
+  }
+  raise() {                                  // right hand up, palm to the front: this person waits for an answer
+    const R = this.root, a = this.hands[1], bs = [a.U, a.F, a.H, ...a.fingers.flat()].filter(Boolean), old = bs.map((b) => b.quaternion.clone()), k = this.hw * this.hw * (3 - 2 * this.hw), s = Math.sin(this.t * 1.5 + this.seed) * 0.025;
+    R.updateMatrixWorld(true); const S = a.U.getWorldPosition(v1), T = v0.set(-0.09 + s, 0.47, 0.09).transformDirection(R.matrixWorld).multiplyScalar(0.485).add(S), L1 = a.F.position.length(), L2 = a.H.position.length();
+    const D = v2.subVectors(T, S), d = Math.min(D.length(), (L1 + L2) * 0.985); D.normalize(); const x = (L1 * L1 - L2 * L2 + d * d) / (2 * d), y = Math.sqrt(Math.max(0, L1 * L1 - x * x)), P = v3.set(-1, 0, 0.3).transformDirection(R.matrixWorld); P.addScaledVector(D, -P.dot(D)).normalize(); const E = v3.copy(P).multiplyScalar(y).addScaledVector(D, x).add(S);
+    T.copy(D).multiplyScalar(d).add(S); this.aim(a.U, a.F.position, v4.subVectors(E, S).normalize()); const F = a.F.getWorldPosition(v1); this.aim(a.F, a.H.position, v4.subVectors(T, F).normalize());
+    const f = v1.set(0.06 - s, 1, 0.05).transformDirection(R.matrixWorld), th = v2.set(1, 0, 0).transformDirection(R.matrixWorld); th.addScaledVector(f, -th.dot(f)).normalize(); m0.makeBasis(th, v4.crossVectors(f, th), f).multiply(a.inv); qa.setFromRotationMatrix(m0); a.F.getWorldQuaternion(qb).invert(); a.H.quaternion.copy(qb.multiply(qa));
+    for (const b of a.fingers.flat()) b?.quaternion.identity(); bs.forEach((b, i) => { qa.copy(b.quaternion); b.quaternion.copy(old[i].slerp(qa, k)); });
   }
   // Two-bone IK: puts both hands on the keyboard and moves the fingers.
   type() {

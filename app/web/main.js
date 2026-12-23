@@ -11,10 +11,13 @@ import { Floor } from './floor.js';
 import { Person, clip } from './people.js';
 import { studio } from './faces.js';
 import { cards } from './card.js';
-import { hud, spark, orders, el as mkEl } from './hud.js';
+import { menu } from './menu.js';
+import { edges, spend } from './ui.js';
+import { hud, spark, orders, badge, el as mkEl } from './hud.js';
 import { daytime } from './time.js';
+import { weather } from './weather.js';
 import { t, loc, pick } from './i18n.js';
-import { cfg, set, status, places, theMap, looks, src } from './cfg.js';
+import { cfg, set, call, status, places, theMap, looks, src } from './cfg.js';
 import { floorOf, floorNames, mapName } from './maps.js';
 
 const $ = (id) => document.getElementById(id), Q = new URLSearchParams(location.search);
@@ -46,8 +49,8 @@ if (!lite) {
 }
 
 // ---------- state
-const B = [], people = new Map(), byId = new Map(); let map = null, one = false, tall = 20, dress = null, focus = -1, sel = null, fly = null, shadowDue = 0, bld = null, E = null, follow = null, H = null, cams = null, T = null, K = null; const crew = new THREE.Group();
-const state = { data: null, at: AT, get focus() { return focus; }, get follow() { return follow?.a.m.short; }, get sel() { return sel?.m.short; }, people, B, cam, ctl, scene, ren, lite, gpu, get map() { return map; }, get rate() { return rate(); }, get time() { return T; }, get E() { return E; }, get lift() { return bld.lift; } };
+const B = [], people = new Map(), byId = new Map(); let map = null, one = false, tall = 20, dress = null, focus = -1, sel = null, fly = null, shadowDue = 0, bld = null, E = null, follow = null, H = null, cams = null, T = null, K = null, M = null, S = null, F = null, woke = true; const crew = new THREE.Group();
+const state = { data: null, at: AT, get focus() { return focus; }, get follow() { return follow?.a.m.short; }, get sel() { return sel?.m.short; }, people, B, cam, ctl, scene, ren, lite, gpu, get map() { return map; }, get rate() { return rate(); }, get time() { return T; }, get sky() { return S; }, get E() { return E; }, get lift() { return bld.lift; }, get F() { return F; } };
 window.diorama = state;
 
 function fitShadow() {
@@ -65,20 +68,20 @@ const hint = () => { $('hint').textContent = dress ? t('edHint') : follow ? t('h
 let tags = []; function areas() { tags.forEach((e) => e.e.remove()); tags = []; if (focus < 0 || cfg.settings.roomNames === false) return; for (const q of B[focus].fl.data.rooms) if (q.name) { const e = mkEl('div', 'area', q.name); labels.append(e); tags.push({ e, p: new THREE.Vector3(AT.x + q.x, B[focus].y + 0.05, AT.z + q.z + q.d / 2 - 0.35) }); } }
 // the view of one floor, in the middle of the part of the window that no panel covers
 const inP = (i) => {
-  const l = dress ? 350 : $('floors').hidden ? 12 : 244, r = dress || document.body.classList.contains('placing') || $('side').classList.contains('shut') ? 12 : 360, z = Math.min(1.42, Math.max(document.body.classList.contains('placing') ? 1.1 : 1, 1.4 * innerHeight / Math.max(300, innerWidth - l - r)));
+  const [l, r] = dress ? [350, 12] : edges(), z = Math.min(document.body.classList.contains('menu-open') ? 1.9 : 1.42, Math.max(document.body.classList.contains('placing') ? 1.1 : 1, 1.4 * innerHeight / Math.max(300, innerWidth - l - r)));
   const k = Math.max(W / 20, D / 14, 0.62), p = B[i].pos, a = new THREE.Vector3(-7.7, 17.3, 19.4).multiplyScalar(k * z), b = new THREE.Vector3(p.x + 1.2 * k, p.y + 0.2, p.z + 0.6 * k), side = new THREE.Vector3(-a.z, 0, a.x).normalize().multiplyScalar(((l - r + 2 * baseX()) / innerHeight) * a.length() * Math.tan(cam.fov * Math.PI / 360));
   b.add(side); return [a.add(b), b];
 };
 function enter(i) { const had = follow || sel; stop(); unsel(); if (i === focus && !had) return; if (focus !== i) { const id = i, inside = focus >= 0; setTimeout(() => { if (fly && fly.id === id) show(id); }, Q.has('jump') || inside ? 0 : 620); } go(...inP(i), 1.5, () => { if (focus !== i) show(i); }); fly.id = i; $('backBtn').hidden = one; }
 function leave() { stop(); unsel(); if (one) { go(...inP(0), 1.2); $('backBtn').hidden = true; return; } go(HOME.p.clone(), HOME.t.clone(), 1.5); if (focus >= 0) show(-1); $('backBtn').hidden = true; }
 function back() {
-  if (K?.esc()) return;
+  if (M?.esc() || K?.esc()) return;
   if (follow) { const keep = follow.keep, on = follow.a.at; stop(); unsel(); if (keep && focus < 0 && !follow) { enter(on); return; } hint(); $('backBtn').hidden = focus < 0; if (focus < 0) go(HOME.p.clone(), HOME.t.clone(), 1.3); else if (keep) go(...inP(focus), 1.1); return; }
   if (sel) { unsel(); if (focus >= 0) go(...inP(focus), 1.1); else leave(); } else if (dress) dress.close(); else if (focus >= 0 || fly) leave(); else if (cam.position.distanceTo(HOME.p) > 1) leave();
 }
 // ---------- choose a person (portrait or 3D figure): open the floor, go there and stay with the person
-function unsel() { if (!sel) return; sel = null; H?.pick(); }
-function select(a) { if (!a) return; if (sel !== a) { sel = a; H?.pick(); } watch(a, true); K?.person(a); }
+function unsel() { if (!sel) return; sel = null; H?.pick(); M?.pick(null); }
+function select(a) { if (!a) return; if (sel !== a) { sel = a; H?.pick(); } watch(a, true); K?.person(a); M?.pick(a); }
 // ---------- follow: only after a press on a portrait, a person or the button; the user can still turn and zoom
 function stop() { if (!follow) return; follow = null; ctl.enabled = true; rows(); H?.who(); }
 function watch(a, keep) { if (fly) fly = null; follow = { a, keep, mode: null, t: new THREE.Vector3(), k: 1 }; ctl.enabled = true; $('backBtn').hidden = false; rows(); hint(); H?.who(); }
@@ -102,16 +105,19 @@ class Agent {
     this.f = this.at = f; this.i = i; this.seed = (f * 11 + i) * 0.37 + 0.2;
     this.p = new Person(this.look = look, this.seed); this.p.walkClip(i % 2 ? 'walk_neutral' : 'walk_neutral_02'); this.ring = new THREE.Group(); this.r1 = new THREE.Mesh(ringG, RM.idle[0]); this.r2 = new THREE.Mesh(discG, RM.idle[1]); this.ring.add(this.r1, this.r2); this.r1.renderOrder = this.r2.renderOrder = 2; crew.add(this.p.root, this.ring);
     this.cup = new THREE.Mesh(cyl(0.036, 0.03, 0.09, 16), C(0xffffff, 0.35)); this.cup.visible = false; this.fold = new THREE.Group(); { const k = new THREE.Mesh(rbox(0.3, 0.012, 0.22, 0.004), C(FOLD[i % 4], 0.6)), w = new THREE.Mesh(rbox(0.28, 0.008, 0.21, 0.002), C(0xffffff, 0.8)); w.position.set(0, 0.002, -0.012); k.castShadow = true; this.fold.add(k, w); } this.fold.visible = false;
-    const g = this.tag = mkEl('div', 'lab'), n = this.pill = mkEl('div', 'tag'); this.dot = mkEl('i'); this.nm = mkEl('span'); this.bub = mkEl('em'); this.act = mkEl('div', 'act'); this.txt = mkEl('span'); this.act.append(spark(), this.txt); this.bub.hidden = this.act.hidden = true; n.append(this.dot, spark(), this.nm); g.append(this.bub, this.act, n); labels.append(g); cams.ask(this.p, m.hue ?? 210, (u) => H.pic(this.m.id, u));
+    const g = this.tag = mkEl('div', 'lab'), n = this.pill = mkEl('div', 'tag'); this.dot = mkEl('i'); this.nm = mkEl('span'); this.bub = mkEl('em'); this.act = mkEl('div', 'act'); this.txt = mkEl('span'); this.act.append(spark(), this.txt); this.flag = mkEl('div', 'flag'); this.flag.hidden = true; this.bub.hidden = this.act.hidden = true; n.append(this.dot, spark(), this.nm); g.append(this.bub, this.act, this.flag, n); labels.append(g); cams.ask(this.p, m.hue ?? 210, (u) => H.pic(this.m.id, u));
     this.p.loading.then(() => { const p = this.p, h = p.by.Bip01_R_Hand, l = p.by.Bip01_L_Hand; h.add(this.cup); this.cup.position.copy(p.by.Bip01_R_Finger2.position).multiplyScalar(0.9).addScaledVector(p.hands[1].th, 0.03); const q = p.by.Bip01_L_Finger2.position.clone().normalize(), th = p.hands[0].th; l.add(this.fold); this.fold.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(th, new THREE.Vector3().crossVectors(q, th), q)); this.fold.position.copy(q).multiplyScalar(0.19).addScaledVector(th, 0.02); T.join(p.root); });
     this.set(m);
   }
   set(m) {
-    const st = COL[m.status] ? m.status : 'idle', first = !this.m, ch = st !== this.st || first; this.m = m; this.nm.textContent = m.short; this.tell(st); if (!ch) return; this.st = st; this.pill.className = 'tag ' + st; this.dot.className = 'd ' + DOT[st]; [this.r1.material, this.r2.material] = RM[st];
+    const st = COL[m.status] ? m.status : 'idle', first = !this.m, ch = st !== this.st || first; this.m = m; this.nm.textContent = m.short; this.tell(st); this.care(); if (!ch) return; this.st = st; this.pill.className = 'tag ' + st; this.dot.className = 'd ' + DOT[st]; [this.r1.material, this.r2.material] = RM[st];
     if (first || !E) return this.reset(); if (E.busy(this)) { this.dirty = true; return; } this.settle();
   }
   tell(st) {                                         // the latest progress line, only while the person works
     const x = st !== 'working' ? '' : this.m.private ? t('secret') : this.m.now?.text || (state.data?.text === false ? '' : t('started')); if (x === this.line) return; this.line = x; this.txt.textContent = x; this.act.classList.toggle('dim', !this.m.now?.text); this.sz = null; if (x) { this.act.classList.remove('new'); void this.act.offsetWidth; this.act.classList.add('new'); }
+  }
+  care() {                                           // the badge: waits for the user (first), or has a problem
+    const k = this.m.wait ? this.m.wait.kind : this.m.trouble ? 'bad' : ''; if (k === this.ck) return; this.ck = k; this.sz = null; this.flag.hidden = !k; this.flag.className = 'flag ' + (this.m.wait ? 'ask' : 'bad'); this.flag.replaceChildren(...(k ? [badge(!!this.m.wait), t(k === 'bad' ? 'trouble' : k === 'approve' ? 'askApprove' : 'askYou')] : []));
   }
   settle() { this.dirty = false; if (this.pick() === this.home) this.pose(0.8); else if (!awake()) this.reset(); else E.move(this); }
   done() { if (this.dirty) this.settle(); }
@@ -143,7 +149,7 @@ function apply(d, all, was) {                             // update only what ch
   floorNames(map, d.groups, places()).forEach((x, f) => { if (B[f].label === x) return; B[f].label = x; B[f].name(x); if (B[f].btnT) B[f].btnT.nodeValue = x; }); notice(d);
   const hs = d.handoffs || [], fresh = known ? hs.filter((h) => !known.has(h.id)).reverse() : []; known = known || new Set(); hs.forEach((h) => known.add(h.id));
   if (E && !dress && fresh.length <= E.BIG && awake()) for (const h of fresh) { const a = byId.get(h.from), b = byId.get(h.to); if (a && b && a !== b) E.add({ id: h.id, a, b, at: h.at, h }); }   // a big burst is only listed
-  T?.tick(); rows(); H?.live(); K?.live(); if (!lite) ren.shadowMap.needsUpdate = true; wake();
+  closeLook(); T?.tick(); S?.check(); rows(); H?.live(); K?.live(); M?.live(); spend(d.today); if (!lite) ren.shadowMap.needsUpdate = true; wake();
 }
 function notice(d) {                                 // demo label, and a clear message when the OpenBot data cannot be read
   $('demoTag').hidden = !d.demo; const bad = src.state !== 'ok', k = src.state + (src.missing || '') + (d.missing || []).join(); if (notice.k === k) return; notice.k = k; const part = !bad && d.missing?.length; $('srcBox').hidden = !bad && !part; if (!bad && !part) return;
@@ -175,11 +181,11 @@ el.addEventListener('pointerup', (e) => { if (!dn || dn[2] !== 0 || Math.hypot(e
 el.addEventListener('pointermove', (e) => { if (e.buttons || fly || dress || (follow && !follow.keep)) return; aim(e); if (focus < 0) { const [i] = hitB(); el.style.cursor = i >= 0 ? 'pointer' : 'grab'; hot(i); } else { const a = hitA(), s = a ? null : K?.hit(ray.ray); K?.hover(s); el.style.cursor = a || s ? 'pointer' : 'grab'; } });
 el.addEventListener('pointerleave', () => K?.hover(null));
 el.addEventListener('wheel', (e) => { e.preventDefault(); if (follow?.keep && follow.k >= 1 && e.deltaY > 0 && focus >= 0 && cam.position.distanceTo(ctl.target) > 12) return back(); if (fly || follow || one || dress) return; aim(e); if (focus < 0 && e.deltaY < 0) { let [i, d] = hitB(); const now = performance.now(); if (now - wh.t > 4000) { wh.n = 0; wh.i = i; } wh.t = now; wh.n -= e.deltaMode ? e.deltaY * 33 : e.deltaY; if (i >= 0) wh.i = i; if (wh.i >= 0 && wh.n >= 290) i = wh.i; else if (!(i >= 0 && d < 26)) i = -1; if (i >= 0) { wh.n = 0; wh.i = -1; enter(i); } } else if (focus >= 0 && e.deltaY > 0 && cam.position.distanceTo(ctl.target) > 36 * Math.max(W / 20, D / 14, 1)) leave(); }, { passive: false });
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) back(); }); $('backBtn').onclick = () => leave(); $('time').onchange = (e) => { T?.set(e.target.value); set({ time: e.target.value }).catch(() => {}); e.target.blur(); };
-addEventListener('resize', size); let lean = 0; function size() { cam.aspect = innerWidth / innerHeight; frame0(); ren.setSize(innerWidth, innerHeight); comp?.setSize(innerWidth, innerHeight); wake(); }
+addEventListener('keydown', (e) => { if (!F && e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) back(); }); $('backBtn').onclick = () => leave(); $('sky').onchange = (e) => { S?.set(e.target.value); set({ weather: e.target.value }).catch(() => {}); e.target.blur(); }; $('time').onchange = (e) => { T?.set(e.target.value); set({ time: e.target.value }).catch(() => {}); e.target.blur(); };
+addEventListener('resize', size); let lean = 0; function size() { F?.ui && setTimeout(() => F?.ui?.size()); cam.aspect = innerWidth / innerHeight; frame0(); ren.setSize(innerWidth, innerHeight); comp?.setSize(innerWidth, innerHeight); wake(); }
 
 // the picture centre is the free space between the panels
-function baseX() { return innerWidth > 1000 ? 74 : 0; }
+function baseX() { if (innerWidth <= 1000) return 0; const [l, r] = edges(); return dress ? 74 : Math.round((r - l) / 2); }
 function shift(x) { const w = innerWidth, h = innerHeight; lean = x; cam.setViewOffset(w, h, Math.round(x), h > 600 ? 40 : 0, w, h); cam.updateProjectionMatrix(); }
 function frame0() { shift(baseX()); }
 frame0();
@@ -188,10 +194,10 @@ function put(e, p, dy, show, sc = 1) { V.copy(p).project(cam); const on = show &
 function drawLabels() {
   const L = [], far = focus < 0; for (const q of tags) { const p = put(q.e, q.p, 0, !dress && !follow); if (p) q.e.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-50%)`; }
   for (const a of people.values()) {
-    const me = sel === a, talk = !a.bub.hidden, s = !dress && vis(a) && (!far || a.trip || talk || me || a.st === 'working') && a.p.ready; if (s) { a.p.root.getWorldPosition(V2); V2.y += a.seated ? 1.52 : 1.95; }
+    const me = sel === a, talk = !a.bub.hidden, s = !dress && vis(a) && (!far || a.trip || talk || me || a.st === 'working' || !!a.ck) && a.p.ready; if (s) { a.p.root.getWorldPosition(V2); V2.y += a.seated ? 1.52 : 1.95; }
     const q = put(a.tag, V2, 0, s && !(sel && !me && follow?.keep && V2.distanceTo(cam.position) < 1.9)); if (!q) continue;
     const want = !!a.line && !talk && (!far || me), k = (far ? 'far' : 'in') + (me ? ' me' : '') + (want ? ' b' : ''); if (a.lk !== k) { a.lk = k; a.sz = null; a.mini = false; a.tag.className = 'lab ' + k; a.act.hidden = !want; }
-    if (!a.sz) { a.act.hidden = !want; const w = a.tag.offsetWidth, h = a.tag.offsetHeight; a.sz = [w, h, a.pill.offsetWidth, a.pill.offsetHeight]; a.act.hidden = !want || a.mini; }
+    if (!a.sz) { a.act.hidden = !want; const w = a.tag.offsetWidth, h = a.tag.offsetHeight; a.sz = [w, h, Math.max(a.pill.offsetWidth, a.flag.offsetWidth), a.pill.offsetHeight + (a.ck ? a.flag.offsetHeight + 5 : 0)]; a.act.hidden = !want || a.mini; }
     L.push({ a, x: q[0], y: q[1], y0: q[1], w: a.sz[0], h: a.sz[1], want, me });
   }
   L.sort((p, q) => q.me - p.me || q.y - p.y); const done = [];     // nearest first; the others move up, and a bubble that has no room becomes a small icon
@@ -206,20 +212,23 @@ state.skip = async (s, each) => { for (let dt = 1 / 30, n = 0; s > 0; s -= dt) {
 // Light on the PC: draw only as often as the picture needs, and stop when nobody looks.
 //   light mode : 30 a second while the camera moves or somebody walks, 12 when calm, 0 after a rest time without the mouse, 0 when another window has the focus.
 //   pretty mode: 60 / 30 / 15, and it goes on slowly next to another window. Both modes: 0 when the tab is hidden. A new status draws one picture.
-let busyT = performance.now(), seenT = busyT, lastT = 0, on = false, up = 0; const REST = { all: 20000, floor: 60000 };
-const awake = () => !document.hidden && (document.hasFocus() || Q.has('awake')), eco = !Q.has('nolimit');
+let busyT = performance.now(), seenT = busyT, lastT = 0, due = 0, on = false, up = 0; const REST = { all: 20000, floor: 60000 };
+let small = false; const away = () => small || document.hidden; state.tube = (x) => F?.side?.news(x); state.small = (v) => { small = !!v; if (v) F?.side?.away(); if (!v) { seenT = performance.now(); wake(); } };      // small: the program says that its window is minimised
+const awake = () => !F && !away() && (document.hasFocus() || Q.has('awake')), eco = !Q.has('nolimit');
 function rate() {
-  const now = performance.now(), hot = fly || (follow && follow.k < 1) || now - busyT < 1200, trip = (E.run.length > 0 || E.jobs.some((j) => j.state === 'wait')) && !(state.data?.demo && now - seenT > 120000), pics = cams.left && now - up < 60000; if (!eco) return 999; if (document.hidden) return 0;
+  if (F) return away() ? 0 : 30;                                                   // the close view goes on without the mouse
+  const now = performance.now(), hot = fly || (follow && follow.k < 1) || now - busyT < 1200, trip = (E.run.length > 0 || E.jobs.some((j) => j.state === 'wait')) && !(state.data?.demo && now - seenT > 120000), pics = cams.left && now - up < 60000; if (!eco) return 999; if (away()) return 0;
   if (!awake()) return !lite && trip ? 24 : pics ? 8 : 0; if (hot) return lite ? 30 : 60; if (trip) return 30; if (now - seenT > (focus < 0 ? REST.all : REST.floor) * (lite ? 1 : 5)) return pics ? 8 : 0; return lite ? 12 : focus >= 0 || follow ? 30 : 15;
 }
-function next() { const r = rate(), el = $('rest'); if (el.hidden !== r > 0) el.hidden = r > 0; if (!r) { if (Q.has('stats')) el.textContent = `rest: hidden=${document.hidden} focus=${document.hasFocus()} calm=${((performance.now() - seenT) / 1000).toFixed(1)}s portraits=${cams.left}`; on = false; state.fps = 0; return; } const w = 1000 / r - (performance.now() - lastT) - 5; if (w > 4) setTimeout(() => requestAnimationFrame(tick), w); else requestAnimationFrame(tick); }
-function wake() { if (on || !up || document.hidden) return; on = true; clk.getDelta(); requestAnimationFrame(tick); }          // one picture, then next() decides
+function next() { const r = rate(), el = $('rest'); if (el.hidden !== r > 0) el.hidden = r > 0; if (!r) { if (Q.has('stats')) el.textContent = `rest: hidden=${document.hidden} focus=${document.hasFocus()} calm=${((performance.now() - seenT) / 1000).toFixed(1)}s portraits=${cams.left}`; on = false; state.fps = 0; return; } const now = performance.now(); due = Math.max(due + 1000 / r, now - 1000 / r); const w = F ? due - now - 4 : 1000 / r - (now - lastT) - 5; if (w > 4) setTimeout(() => requestAnimationFrame(tick), w); else requestAnimationFrame(tick); }
+function wake() { if (on || !up || away()) return; on = woke = true; clk.getDelta(); requestAnimationFrame(tick); }          // one picture, then next() decides
 const touch = (e) => { seenT = performance.now(); if (e.type !== 'pointermove' || e.buttons) busyT = seenT; wake(); };
 for (const n of ['pointermove', 'pointerdown', 'pointerup', 'wheel', 'keydown', 'click']) addEventListener(n, touch, { passive: true, capture: true });
 addEventListener('focus', () => { seenT = performance.now(); wake(); }); addEventListener('pagehide', () => ren.forceContextLoss()); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });      // give the graphics memory back at once
 document.addEventListener('visibilitychange', () => { if (document.hidden || !up) return; seenT = performance.now(); wake(); if (seenT - polled > 9000) poll(); });
 function tick() {
-  lastT = performance.now(); const raw = clk.getDelta(), dt = Math.min(raw, 0.15); wind.value += dt; frame++;
+  lastT = performance.now(); const raw = clk.getDelta(), dt = Math.min(raw, 0.15); wind.value += dt; frame++; const snap = woke; woke = false;
+  if (F) { F.ui?.frame(dt); fN++; fT += raw; if (fT > 1) { state.fps = fN / fT; fN = fT = 0; } return next(); }
   if (fly) { fly.k += dt / fly.d; const k = ease(Math.min(1, fly.k)); cam.position.lerpVectors(fly.p0, fly.p, k); ctl.target.lerpVectors(fly.t0, fly.t, k); cam.lookAt(ctl.target); if (fly.k >= 1) { const d = fly.done; fly = null; ctl.enabled = true; d?.(); ctl.update(); } }
   else { if (follow) followTick(dt); ctl.target.x = Math.max(-60, Math.min(60, ctl.target.x)); ctl.target.z = Math.max(-50, Math.min(50, ctl.target.z)); ctl.target.y = Math.max(-0.1, Math.min(tall + 6, ctl.target.y)); ctl.update(); if (cam.position.y < 0.5) cam.position.y = 0.5; }
   const near = cam.position.distanceTo(ctl.target) < 6 ? 0.1 : 0.4; if (cam.near !== near) { cam.near = near; cam.updateProjectionMatrix(); }
@@ -227,8 +236,8 @@ function tick() {
   if (!Q.has('hold')) sim(dt); B.forEach((b, i) => { if (b.btn) b.btn.emissiveIntensity += ((E.calls[i] ? 3.2 : 0) - b.btn.emissiveIntensity) * 0.2; });
   { const b = B[Math.max(0, focus)]; V.copy(cam.position).sub(b.pos); const far = focus < 0; B.forEach((b, i) => { if (!far && i !== focus) return; b.sides.forEach((s, k) => { const low = V.dot(s.n) > (far ? [D / 2 - 0.5, W / 2 + 20, D / 2 - 0.5, W / 2 + 16][k] : k % 2 ? W / 2 - 0.5 : D / 2 - 0.5); if (s.low.visible !== low) { s.low.visible = low; s.full.visible = !low; ren.shadowMap.needsUpdate = true; } }); }); }
   mark1.visible = !dress && !!sel && sel.p.ready && vis(sel); if (mark1.visible) { mark1.position.copy(sel.ring.position); const k = 1 + 0.07 * Math.sin(clk.elapsedTime * 3.2); mark1.scale.set(k, 1, k); }
-  if (bld.car) bld.car.visible = focus < 0 || bld.lift.y <= B[focus].y + 0.3; let ai = 0; for (const a of people.values()) { const v = !dress && vis(a), busy = E.busy(a); a.p.root.visible = a.ring.visible = v; ai++; if (!v) continue; if (focus >= 0 || busy) a.p.update(dt); else if ((frame + ai) % 4 === 0) a.p.update(dt * 4); }
-  dress?.tick(dt); if (!lite) world?.update(cam.position); shadowDue += dt; if (!lite && shadowDue > (focus >= 0 ? 0.03 : 0.12)) { shadowDue = 0; ren.shadowMap.needsUpdate = true; }
+  if (bld.car) bld.car.visible = focus < 0 || bld.lift.y <= B[focus].y + 0.3; let ai = 0; for (const a of people.values()) { const v = !dress && vis(a), busy = E.busy(a); a.p.root.visible = a.ring.visible = v; ai++; if (!v) continue; a.p.up = a.m.wait && !busy ? 1 : 0; if (snap && a.p.hw !== a.p.up) { a.p.hw = a.p.up; a.p.update(dt); } if (a.home.cup && !busy) a.cup.visible = a.p.hw < 0.15; if (focus >= 0 || busy) a.p.update(dt); else if ((frame + ai) % 4 === 0) a.p.update(dt * 4); }
+  S?.tick(dt, snap); dress?.tick(dt); if (!lite) world?.update(cam.position); shadowDue += dt; if (!lite && shadowDue > (focus >= 0 ? 0.03 : 0.12)) { shadowDue = 0; ren.shadowMap.needsUpdate = true; }
   ren.info.autoReset = false; if (cams.left) cams.step(); ren.info.reset(); comp ? comp.render(dt) : ren.render(scene, cam); drawLabels(); K?.tick();
   fN++; fT += raw; if (fT > 1) { fps = fN / fT; fN = fT = 0; state.fps = fps; if (Q.has('stats')) { $('stats').hidden = false; $('stats').textContent = `${fps.toFixed(0)} FPS  ${(ren.info.render.triangles / 1e6).toFixed(2)} M tris  ${ren.info.render.calls} calls\n${gpu.replace(/ANGLE \(|\)$/g, '').slice(0, 60)}\n${marks.join('  ')}`; }
     if (!lite && !document.hidden && !Q.has('fix')) { slow = document.hasFocus() && fps < Math.min(28, rate() * 0.65) ? slow + 1 : 0; if (slow > 4 && dpr > 0.7) { slow = 0; dpr = Math.max(0.7, dpr * 0.8); ren.setPixelRatio(dpr); comp.setPixelRatio(dpr); size(); } } }
@@ -248,16 +257,19 @@ async function start() {
   for (let y = 0; y < Hh; y++) for (let x = 0; x < iw; x++) { const i = (y * iw + x) * 4, m = Math.max(px[i], px[i + 1], px[i + 2]); if (m > 6) { const k = 6 / m; px[i] *= k; px[i + 1] *= k; px[i + 2] *= k; } if (y > Hh * 0.52) { const k = Math.min(1, (y - Hh * 0.52) / 60); px[i] += (0.2 - px[i]) * k; px[i + 1] += (0.21 - px[i + 1]) * k; px[i + 2] += (0.13 - px[i + 2]) * k; } }
   hdr.needsUpdate = true; scene.background = hdr; const pm = new THREE.PMREMGenerator(ren); scene.environment = pm.fromEquirectangular(hdr).texture; const rot = +(Q.get('rot') || 2); scene.backgroundRotation.y = scene.environmentRotation.y = rot;
   prog(t('l1')); const d = await status(); map = theMap(d.groups); setShell(map); addPacks(cfg.packs.filter((p) => !p.error)); one = map.floors.length === 1; tall = map.floors.length * FH + (one ? 0 : 2);
-  { const k = Math.max((tall + 8) / 32.2, (Math.max(W, D * 1.3) + 8) / 28); HOME.t.set(W * 0.065, tall / 2 - 0.4, AT.z + 1); HOME.p.set(-18.3, 11.2, 53).multiplyScalar(k).add(HOME.t); if (one) scene.fog.near = 60; }
+  { const k = Math.max((tall + 8) / 32.2, (Math.max(W, D * 1.3) + 8) / 28); HOME.t.set(W * 0.065, tall / 2 - 0.4, AT.z + 1); HOME.p.set(-18.3, 11.2, 53).multiplyScalar(k).add(HOME.t); }
   world = await makeWorld(scene, lite, { kind: map.scene, w: W, lift: !one }); mark('grounds');
   prog(t('l2')); const names = floorNames(map, d.groups, places()); bld = await building(scene, map, names); bld.root.add(crew); mark('building');
   await Promise.all(map.floors.map(async (x, i) => { const f = bld.floors[i], fl = new Floor(x), pos = new THREE.Vector3(AT.x, f.y, AT.z); await fl.build(); f.inside.add(fl.g); B[i] = Object.assign(f, { fl, pos, label: names[i], box: new THREE.Box3(new THREE.Vector3(pos.x - W / 2, f.y, pos.z - D / 2), new THREE.Vector3(pos.x + W / 2 + (one ? 0 : 2.7), f.y + FH, pos.z + D / 2)) }); Object.defineProperties(f, { nav: { get: () => fl.nav }, chairs: { get: () => fl.chairs }, fine: { get: () => fl.fine } }); }));
   if (!one) { const panel = $('floors'), all = document.createElement('button'); panel.hidden = false; all.textContent = t('whole'); all.dataset.f = -1; all.onclick = () => leave(); panel.append(all); [...B.keys()].reverse().forEach((i) => { const b = B[i], e = document.createElement('button'), n = document.createElement('b'), x = document.createElement('span'); e.dataset.f = i; n.textContent = i + 1; b.btnT = document.createTextNode(b.label); b.cnt = document.createElement('small'); x.append(b.btnT, b.cnt); e.append(n, x); e.onclick = () => (dress ? dress.go(i) : enter(i)); panel.append(e); }); }
-  mark('rooms'); T = daytime({ ren, scene, sun, dir: SD, fill, bloom, bld, rooms: () => B.map((b) => b.inside), crew, world, screens: () => Object.values(SCR), size: [iw, Hh], changed: () => { fitShadow(); wake(); }, mode: ['day', 'night'].includes(cfg.settings.time) ? cfg.settings.time : 'auto' }); $('time').value = T.mode;
+  mark('rooms'); T = daytime({ ren, scene, sun, dir: SD, fill, bloom, bld, rooms: () => B.map((b) => b.inside), crew, world, screens: () => Object.values(SCR), size: [iw, Hh], light: (o) => S?.base(o), changed: () => { fitShadow(); wake(); }, mode: ['day', 'night'].includes(cfg.settings.time) ? cfg.settings.time : 'auto' }); $('time').value = T.mode;
+  S = weather({ scene, sun, fill, ren, cam, ctl, lite, view: () => focus, mode: cfg.settings.weather, near: one ? 60 : 95, flash: !matchMedia('(prefers-reduced-motion:reduce)').matches, size: { min: [AT.x - W / 2 - 0.4, -1, AT.z - D / 2 - 0.4], max: [AT.x + W / 2 + (one ? 0 : 2.7) + 0.4, tall + 0.4, AT.z + D / 2 + 0.4], floor: (i) => B[i].pos.y, fh: FH } }); $('sky').value = S.mode;
   E = engine({ B, lift: bld.lift, changed: () => rows() });
   cams = studio(ren, scene); H = hud({ people, byId, select, watch, back, sel: () => sel, following: (a) => follow?.a === a, floorName: (f) => (one ? mapName(map) : B[f].label) }); state.H = H;
-  K = state.K = cards({ B, byId, people, H, cam, labels, crew, at: AT, map: () => map, data: () => state.data, focus: () => focus, dress: () => dress, sel: () => sel, look: (i) => faceOf.get(i), wake: () => api.touch(), overview: (i) => { stop(); if (fly) fly = null; if (focus !== i) show(i); else hint(); go(...inP(i), 1.1); },
+  K = state.K = cards({ B, byId, people, H, cam, labels, crew, at: AT, map: () => map, data: () => state.data, focus: () => focus, dress: () => dress, sel: () => sel, look: (i) => faceOf.get(i), chat: (id) => M.chat(id), focusOn: (id) => openLook(id), wake: () => api.touch(), overview: (i) => { stop(); if (fly) fly = null; if (focus !== i) show(i); else hint(); go(...inP(i), 1.1); },
     refresh: async (was, again) => { const s = sel?.m.id, w = follow?.keep && follow, f = w && w.a.m.id; if (again) await poll(); apply(state.data, false, was || new Map()); const a = byId.get(s); if (a && sel !== a) { sel = a; H.pick(); } const b = byId.get(f); if (b && follow?.a !== b) { watch(b, true); Object.assign(follow, w, { a: b }); } } });
+  M = state.M = menu({ byId, H, select, sel: () => sel, data: () => state.data, settings: (tab) => openSet(tab), touch: () => api.touch(),
+    move: (fn) => { const at = focus >= 0 && !follow && !sel && !dress && !fly && cam.position.distanceTo(inP(focus)[0]) < 0.6; fn(); if (at) go(...inP(focus), 0.5); } });      // the open floor moves out from under the panel, unless the user turned the view
   prog(t('l3'), 90); apply(d); H.open('team'); $('live').textContent = t('live', d.stamp); show(-1); await Promise.all([...people.values()].map((a) => a.p.loading)); mark('people'); show(-1);
   { const [p, q] = one ? inP(0) : [HOME.p, HOME.t]; cam.position.copy(p); ctl.target.copy(q); }
   const f = Q.get('focus'); if (f !== null) { show(+f); const [p, t] = inP(+f); cam.position.copy(p); ctl.target.copy(t); }
@@ -269,8 +281,29 @@ async function start() {
 }
 start().catch((e) => { console.error(e); prog(t('lErr', e.message)); });
 
+// ---------- the close view: one person at work, only a small card. The office stays as it is and is not drawn meanwhile
+const doing = (m) => (m.wait ? 'ask' : m.trouble ? 'bad' : m.status === 'working' ? 'working' : 'idle');
+async function openLook(id) {
+  const a = byId.get(id), box = $('fx'); if (!a || F || dress) return; const me = F = { id, ui: null, full: false }; box.className = ''; box.hidden = false; void box.offsetWidth; box.className = 'on'; document.body.classList.add('focusing'); document.activeElement?.blur?.(); addEventListener('keydown', lookKeys, true); wake();
+  try {
+    const [{ focusMode }] = await Promise.all([import('./focus.js'), new Promise((r) => setTimeout(r, 420))]), { side } = await import('./side.js'); if (F !== me) return; const o = cfg.settings.focus || {}, keep = (x) => set({ focus: { ...cfg.settings.focus, ...x } }).catch(() => {});
+    const v = await focusMode({ ren, lite, host: box, look: a.look, seed: a.seed, hue: a.m.hue ?? 210, kind: doing(byId.get(id)?.m || a.m), scene: Q.get('scene') || o.scene, sound: o.sound !== false, vol: Number.isFinite(o.vol) ? Math.min(1, Math.max(0, o.vol)) : 0.5, save: (x) => keep(x), exit: () => shutLook() });
+    if (F !== me) return v.free(); me.ui = v; me.side = side({ ui: box, bar: v.bar, v, keep, kept: o }); v.heard = me.side.vol; me.k = ''; closeLook(); wake();
+  } catch (e) { console.error(e); if (F === me) shutLook(); }
+}
+state.closeUp = openLook;
+function closeLook() { if (!F) return; const m = byId.get(F.id)?.m; if (!m) return shutLook(); const k = doing(m); if (F.ui && k !== F.k) F.ui.set(F.k = k); F.side?.info(m); }
+function shutLook() {
+  if (!F) return; const f = F, box = $('fx'); F = null; removeEventListener('keydown', lookKeys, true); if (f.full) call('/api/full', { on: false }).catch(() => {}); f.side?.free(); if (f.ui) f.ui.free(); else { box.hidden = true; box.className = ''; box.replaceChildren(); }
+  document.body.classList.remove('focusing'); ren.shadowMap.needsUpdate = true; for (const a of people.values()) if (a.dirty) a.reset(); size(); hint(); api.touch();
+}
+function lookKeys(e) {                               // Esc leaves, F11 is the full screen, M is the sound, H is the card; no other key reaches the office
+  const k = e.key; if (k === 'Tab' || ((k === ' ' || k === 'Enter' || k.startsWith('Arrow')) && $('fx').contains(e.target))) return; e.stopImmediatePropagation(); if (e.target.matches?.('input:not([type=range])') && k !== 'Escape' && k !== 'F11') return; if (k === 'Escape' || k === 'F11' || /^m$/i.test(k) || e.code === 'KeyM') e.preventDefault(); if (e.repeat) return;
+  if (k === 'Escape') F?.side?.open ? F.side.shut() : shutLook(); else if (e.code === 'KeyH' && !e.ctrlKey && !e.altKey && !e.metaKey) F?.side?.flip(); else if (k === 'F11' && F) call('/api/full', { on: (F.full = !F.full) }).catch(() => {}); else if (e.code === 'KeyM' && !e.ctrlKey && !e.altKey && !e.metaKey) F?.ui?.mute();
+}
+
 // ---------- settings and decorating load only when they are opened
-const api = { state, B, cam, ctl, el, scene, ren, lite, ray, aim, wake, rows, hint, touch: () => { busyT = seenT = performance.now(); wake(); }, get map() { return map; }, get focus() { return focus; }, get one() { return one; }, get people() { return people; }, look: (i) => faceOf.get(i), face: (i) => H?.face(i), nameOf: (ty) => (CAT[ty] ? pick(CAT[ty].n) : ty), select, enter: (i) => { show(i); go(...inP(i), 0.8); }, wall: (i, w) => { const m = B[i].wall, e = m.emissive.clone(), { emissiveIntensity, envMap, envMapIntensity } = m, r = m.envMapRotation.clone(); m.copy(wallMat(w, true)); m.emissive.copy(e); m.envMapRotation.copy(r); Object.assign(m, { emissiveIntensity, envMap, envMapIntensity }); m.needsUpdate = true; }, shadow: () => { ren.shadowMap.needsUpdate = true; }, areas, apply: (all) => apply(state.data, all), poll, crews: () => crews(state.data), dress: (o) => { dress = o; document.body.classList.toggle('editing', !!o); hint(); areas(); ren.shadowMap.needsUpdate = true; wake(); if (!o && focus >= 0) go(...inP(focus), 0.8); }, stop: () => { stop(); unsel(); }, get cards() { return K; } };
+const api = { get menu() { return M; }, state, B, cam, ctl, el, scene, ren, lite, ray, aim, wake, rows, hint, touch: () => { busyT = seenT = performance.now(); wake(); }, get map() { return map; }, get focus() { return focus; }, get one() { return one; }, get people() { return people; }, look: (i) => faceOf.get(i), face: (i) => H?.face(i), nameOf: (ty) => (CAT[ty] ? pick(CAT[ty].n) : ty), select, enter: (i) => { show(i); go(...inP(i), 0.8); }, wall: (i, w) => { const m = B[i].wall, e = m.emissive.clone(), { emissiveIntensity, envMap, envMapIntensity } = m, r = m.envMapRotation.clone(); m.copy(wallMat(w, true)); m.emissive.copy(e); m.envMapRotation.copy(r); Object.assign(m, { emissiveIntensity, envMap, envMapIntensity }); m.needsUpdate = true; }, shadow: () => { ren.shadowMap.needsUpdate = true; }, areas, apply: (all) => apply(state.data, all), poll, crews: () => crews(state.data), dress: (o) => { dress = o; document.body.classList.toggle('editing', !!o); hint(); areas(); ren.shadowMap.needsUpdate = true; wake(); if (!o && focus >= 0) go(...inP(focus), 0.8); }, stop: () => { stop(); unsel(); }, get cards() { return K; } };
 state.api = api; const openSet = async (tab) => { const { settings } = await import('./settings.js'); return settings(api, tab); }, openEd = async (i) => { const { editor } = await import('./editor.js'); return editor(api, i ?? (focus >= 0 ? focus : B.length - 1)); }; api.decorate = openEd;
 $('setBtn').onclick = () => openSet(); $('decBtn').onclick = () => (dress ? dress.close() : openEd()); $('srcSet').onclick = () => openSet('data'); $('srcRetry').onclick = () => { notice.k = ''; poll(); }; $('srcPick').onclick = async () => { const { chooseDb } = await import('./settings.js'); if (await chooseDb()) location.reload(); }; $('srcHide').onclick = () => { $('srcBox').hidden = true; };
 function after() { let x = null; try { x = JSON.parse(sessionStorage.getItem('back') || 'null'); sessionStorage.removeItem('back'); } catch { /* storage is off */ } if (x?.edit !== undefined && B[x.edit]) openEd(x.edit); else if (x?.tab) openSet(x.tab); }

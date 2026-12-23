@@ -2,15 +2,16 @@
 import * as THREE from 'three';
 import { cfg, places, setPeople, setPlaces, setMap, mapId, LOOKS, looks, lookName, woman } from './cfg.js';
 import { t, pick } from './i18n.js';
-import { h, btn, toast, fail } from './ui.js';
+import { h, btn, toast, fail, edges } from './ui.js';
 import { floorOf, seatNames, str } from './maps.js';
 import { CAT } from './cat.js';
 import { rectOf } from './floor.js';
 import { warm, trim } from './people.js';
 
 const ICON = {
+  focus: 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6',
   look: 'M12 3a4 4 0 0 0-4 4v1a4 4 0 0 0 8 0V7a4 4 0 0 0-4-4zM4 21c0-4.5 3.4-7 8-7s8 2.5 8 7', seat: 'M7 3v9h10V3M5 12h14v4H5zM7 16v5M17 16v5', floor: 'M4 20h16M4 15h16M4 10h16M8 5l4-3 4 3',
-  name: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', hide: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+  chat: 'M4 5h16v11H10l-5 4v-4H4zM8 9.3h8M8 12.3h5', name: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', hide: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
 };
 const icon = (k) => { const e = h('i', { class: 'ic' }); e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`; return e; };
 const GREEN = new THREE.Color(0x1fbf5c), AMBER = new THREE.Color(0xf0a020), BLUE = new THREE.Color(0x2b87d8), V = new THREE.Vector3(), MAXU = 50;
@@ -83,7 +84,7 @@ export function cards(X) {                           // X: what main.js lends (s
   function redraw() { if (placing) bars(); if (!cur) return; const y = box.querySelector('.sc')?.scrollTop || 0; cur.key ? drawSpot() : drawPerson(); const s = box.querySelector('.sc'); if (s) s.scrollTop = y; X.wake(); }
   function drawPerson() {
     const a = byId.get(cur.id); if (!a) return close(); const go = (k) => () => { part = part === k ? '' : k; redraw(); if (part === 'name') box.querySelector('input')?.focus(); }, one = { look: looksP, floor: floorP, name: nameP, hide: hideP }[part];
-    box.setAttribute('aria-label', a.m.short); box.className = 'glass ui ' + (part || 'small'); box.replaceChildren(head(H.face(cur.id, 'mid'), a.m.short, `${t(a.st)} · ${fname(a.f)}`, DOT[a.st]), h('div', { class: 'acts' }, act('look', t('cLook'), go('look'), part === 'look'), act('seat', t('cSeat'), () => place(cur.id)), many() && act('floor', t('cFloor'), go('floor'), part === 'floor'), act('name', t('cName'), go('name'), part === 'name'), act('hide', t('cHide'), go('hide'), part === 'hide')), one ? one(a) : ''); box.hidden = false;
+    box.setAttribute('aria-label', a.m.short); box.className = 'glass ui ' + (part || 'small'); box.replaceChildren(head(H.face(cur.id, 'mid'), a.m.short, `${t(a.st)} · ${fname(a.f)}`, DOT[a.st]), h('div', { class: 'acts' }, act('focus', t('cFocus'), () => X.focusOn(cur.id)), act('chat', t('m.chat'), () => X.chat(cur.id)), act('look', t('cLook'), go('look'), part === 'look'), act('seat', t('cSeat'), () => place(cur.id)), many() && act('floor', t('cFloor'), go('floor'), part === 'floor'), act('name', t('cName'), go('name'), part === 'name'), act('hide', t('cHide'), go('hide'), part === 'hide')), one ? one(a) : ''); box.hidden = false;
   }
   function looksP(a) {
     const id = a.m.id, own = cfg.people[id]?.look || '', now = X.look(id), who = new Map(); for (const p of people.values()) if (p !== a) who.set(p.look, [...(who.get(p.look) || []), p.m]); const al = looks(X.data().agents, true).get(id);
@@ -112,7 +113,7 @@ export function cards(X) {                           // X: what main.js lends (s
   }
 
   // ---------- place on the screen: next to the person or the spot, inside the free part of the picture
-  function room() { const fl = document.getElementById('floors').hidden, sh = document.getElementById('side').classList.contains('shut'), x0 = fl ? 12 : 244, x1 = innerWidth - (sh ? 12 : 368); return x1 - x0 < 352 ? [10, innerWidth - 10] : [x0, x1]; }
+  function room() { const [x0, r] = edges(), x1 = innerWidth - (r > 12 ? r + 8 : r); return x1 - x0 < 352 ? [10, innerWidth - 10] : [x0, x1]; }
   // the card does not move while the mouse is really used on it
   let held = false, mx = 0, my = 0; box.addEventListener('pointermove', (e) => { if (mx && Math.hypot(e.screenX - mx, e.screenY - my) > 1) held = true; mx = e.screenX; my = e.screenY; }); box.addEventListener('pointerleave', () => { held = false; mx = 0; });
   // how far the picture moves to the left, so the person is not under the card
@@ -121,7 +122,7 @@ export function cards(X) {                           // X: what main.js lends (s
   function tick() {
     if (X.dress()) { if (cur) close(); if (placing) done(); } if (placing && (!byId.has(placing) || +bar.dataset.f !== X.focus())) bars(); if (over && !seats(X.focus()).includes(over)) hover(null); rings();
     if (over && !tip.hidden) { const p = scr(at(over, X.focus()).setY(B[X.focus()].y + 1)); if (p) tip.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; }
-    if (!cur) return; const [x0, x1] = room(); let q, gap = 60; if (cur.key) { const s = X.focus() === cur.f && seats(cur.f).find((x) => x.key === cur.key); if (!s) return close(); q = at(s, cur.f); q.y += 0.6; } else { const a = byId.get(cur.id); if (!a || X.sel() !== a) return close(); q = a.p.root.getWorldPosition(V); q.y += a.seated ? 1.1 : 1.4; gap = Math.min(170, Math.max(46, 330 / Math.max(1, q.distanceTo(cam.position)))); }
+    if (!cur) return; const [x0, x1] = room(); let q, gap = 60; if (cur.key) { const s = X.focus() === cur.f && seats(cur.f).find((x) => x.key === cur.key); if (!s) return close(); q = at(s, cur.f); q.y += 0.6; } else { const a = byId.get(cur.id); if (!a || X.sel() !== a) return close(); q = a.p.root.getWorldPosition(V); q.y += a.seated ? 1.1 : 1.4; gap = Math.min(170, Math.max(46, 330 / Math.max(1, q.distanceTo(cam.position)))); if (a.ck && a.sz) gap = Math.max(gap, a.sz[2] / 2 + 14); }
     const p = scr(q); if (!p) return; const w = box.offsetWidth, hh = box.offsetHeight;
     const y0 = 122, y1 = innerHeight - 132, best = p[0] + gap + w <= x1 ? p[0] + gap : p[0] - gap - w >= x0 ? p[0] - gap - w : p[0] - x0 > x1 - p[0] ? x0 : x1 - w, x = Math.max(x0, Math.min(x1 - w, best)), y = Math.max(Math.min(y0, innerHeight - hh - 10), Math.min(y1 - Math.max(hh, cur.key ? 0 : 530), p[1] - 60));
     if (Math.hypot(x - pos[0], y - pos[1]) > 2 && (!held || pos[1] + hh > innerHeight - 8 || pos[0] === 0)) { pos = [x, y]; box.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`; }

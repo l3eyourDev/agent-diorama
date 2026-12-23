@@ -5,13 +5,15 @@
 <link rel="stylesheet" href="/web/style.css">
 <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/jsm/","three/examples/jsm/":"/vendor/three/jsm/","postprocessing":"/vendor/postprocessing/index.js","ez-tree":"/vendor/ez-tree/ez-tree.es.js","n8ao":"/vendor/n8ao/N8AO.js"}}</script>
 </head><body>
-<div id="stage"></div><div id="labels"></div>
+<div id="stage"></div><div id="labels"></div><div id="fx" hidden></div>
 <header id="top" class="glass"><b>Agent Diorama</b><span id="demoTag" data-i="demo" hidden></span>
  <span class="ct"><i class="d work"></i><span data-i="working"></span> <b id="cWork">-</b></span><span class="ct"><i class="d idle"></i><span data-i="idle"></span> <b id="cIdle">-</b></span><span class="ct"><i class="d pause"></i><span data-i="paused"></span> <b id="cPaused">-</b></span><span class="ct"><span data-i="total"></span> <b id="cTotal">-</b></span>
- <span id="live"></span><select id="time" data-tip="timeTip"><option value="auto" data-i="auto"></option><option value="day" data-i="day"></option><option value="night" data-i="night"></option></select><button id="mode" data-tip="modeTip"></button><button id="decBtn" class="pri" data-i="decorate"></button><button id="setBtn" data-i="settings"></button></header>
+ <button id="cWait" class="need ask" hidden><i class="bdg"></i><span data-i="askYou"></span> <b>0</b></button><button id="cBad" class="need bad" hidden><i class="bdg"></i><span data-i="trouble"></span> <b>0</b></button>
+ <button id="spend" hidden></button><span id="live"></span><select id="sky" data-tip="weatherT"><option value="auto" data-i="w.auto"></option><option value="clear" data-i="w.clear"></option><option value="cloudy" data-i="w.cloudy"></option><option value="rain" data-i="w.rain"></option><option value="storm" data-i="w.storm"></option><option value="fog" data-i="w.fog"></option><option value="snow" data-i="w.snow"></option></select><select id="time" data-tip="timeTip"><option value="auto" data-i="auto"></option><option value="day" data-i="day"></option><option value="night" data-i="night"></option></select><button id="mode" data-tip="modeTip"></button><button id="decBtn" class="pri" data-i="decorate"></button><button id="setBtn" data-i="settings"></button></header>
 <main id="plain" class="glass" hidden><h1 data-i="noGpu"></h1><p data-i="noGpuT"></p><div id="plainList"></div></main>
 <div id="srcBox" class="glass" role="status" hidden><div><b id="srcTitle"></b><p id="srcText"></p></div><button id="srcPick" class="pri" data-i="choose"></button><button id="srcRetry" data-i="retry"></button><button id="srcSet" data-i="settings"></button><button id="srcHide" data-i="hide"></button></div>
 <div id="rest" class="glass" data-i="resting" hidden></div>
+<nav id="menu" class="glass" data-tip="mBar" hidden></nav>
 <nav id="floors" class="glass" hidden></nav>
 <button id="backBtn" class="glass" hidden></button>
 <aside id="side" class="glass">
@@ -19,6 +21,7 @@
  <section id="tWho" hidden><div id="whoHead"></div><ul id="whoFeed" class="feed" tabindex="0"></ul></section>
  <section id="tTeam"><ul id="teamFeed" class="feed" tabindex="0"></ul></section>
  <section id="tHand" hidden><ul id="list"></ul></section></aside>
+<section id="pane" class="glass ui" hidden></section>
 <div id="crew" class="glass"><div id="tally"><div><b id="nWork">-</b> <span data-i="nWork"></span></div><small id="nAll">-</small><button id="only" aria-pressed="false" data-i="only"></button></div><div id="faces"></div><p id="none" data-i="none" hidden></p></div>
 <div id="hint" class="glass"></div>
 <div id="stats" class="glass" hidden></div>

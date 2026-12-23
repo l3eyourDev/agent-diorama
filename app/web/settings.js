@@ -1,5 +1,5 @@
 // The settings window: everything is chosen here, no file has to be edited by hand.
-import { cfg, src, call, set, setPeople, mapId, places, setPlaces, setMap, theMap, status, LOOKS, lookName, looks } from './cfg.js';
+import { cfg, src, call, set, SKY, setPeople, mapId, places, setPlaces, setMap, theMap, status, LOOKS, lookName, looks } from './cfg.js';
 import { t, pick } from './i18n.js';
 import { h, btn, sel, row, colour, toast, fail, sure } from './ui.js';
 import { BASES } from './templates.js';
@@ -26,8 +26,11 @@ export async function settings(api, tab) {
     add(h('h3', { text: t('sGeneral') }), row(t('language'), sel([['en', 'English'], ['th', 'Thai · ไทย']], S.lang === 'th' ? 'th' : 'en', (v) => put({ lang: v }, 1))),
       row(t('graphics'), sel([['light', t('light')], ['pretty', t('pretty')]], S.mode === 'pretty' ? 'pretty' : 'light', (v) => put({ mode: v }, 1))), help('modeTip'),
       row(t('timeL'), sel([['auto', t('auto')], ['day', t('day')], ['night', t('night')]], S.time || 'auto', (v) => { const e = document.getElementById('time'); if (api && e) { e.value = v; e.dispatchEvent(new Event('change')); } else put({ time: v }); })), help('timeTip'),
+      row(t('weatherL'), sel(SKY.map((k) => [k, t('w.' + k)]), SKY.includes(S.weather) ? S.weather : 'auto', (v) => { const e = document.getElementById('sky'); if (api && e) { e.value = v; e.dispatchEvent(new Event('change')); } else put({ weather: v }); })), help('weatherH'),
+      h('h3', { text: t('notifyT') }), row(t('notifyL'), check(S.notify !== false, (v) => put({ notify: v }))), row(t('notifySoundL'), check(S.notifySound !== false, (v) => put({ notifySound: v }))), help('notifyH'),
+      h('div', { class: 'row' }, btn(t('notifyTry'), () => call('/api/notify', {}).then((r) => toast(t(r.shown ? 'notifyOk' : 'notifyOff'))).catch(fail))), h('h3', { text: t('fx.t') }), h('div', { class: 'row' }, btn(t('fx.pick'), () => call('/api/pick', { kind: 'music', title: t('fx.pick') }).then((r) => { if (r.path || r.ok) { S.musicDir = r.path || 'x'; toast(t('fx.picked')); show('general'); } }).catch(fail)), S.musicDir && btn(t('fx.back'), () => put({ musicDir: 'auto' }).then(() => { delete S.musicDir; show('general'); }))), help(S.musicDir ? 'fx.own' : 'fx.help'), row(t('yt.onL'), check(S.tubeOn === true, (v) => put({ tubeOn: v }))), help('yt.setH'), web(), h('h3', { text: t('showT') }),
       row(t('roomNames'), check(S.roomNames !== false, (v) => put({ roomNames: v }).then(() => api?.areas()))),
-      row(t('showText'), check(S.showText === true, (v) => put({ showText: v }, 1))), help('showTextH'), row(t('useDemo'), check(S.demo === true, (v) => put({ demo: v }, 1))), help('useDemoH'));
+      row(t('showText'), check(S.showText === true, (v) => put({ showText: v }, 1))), help('showTextH'), row(t('chatL'), check(S.chat === true, (v) => put({ chat: v }).then(() => api?.menu?.again()))), help('chatH'), help('gRisk'), row(t('useDemo'), check(S.demo === true, (v) => put({ demo: v }, 1))), help('useDemoH'));
   }
 
   function maps() {
@@ -80,10 +83,11 @@ export async function settings(api, tab) {
   const help2 = (x) => h('p', { class: 'help', text: x });
 
   function backup() {
-    add(h('h3', { text: t('sBackup') }), help('backupH'), h('div', { class: 'row' }, btn(t('expAll'), () => { const { dbPath, demo, ...s } = cfg.settings; save('agent-diorama', { format: 'agent-diorama-setup', version: 1, settings: s, people: cfg.people, places: cfg.places, maps: cfg.maps }, t('expAll')); }, 'pri'),
+    add(h('h3', { text: t('sBackup') }), help('backupH'), h('div', { class: 'row' }, btn(t('expAll'), () => { const { dbPath, demo, musicDir, tubeOn, ...s } = cfg.settings; save('agent-diorama', { format: 'agent-diorama-setup', version: 1, settings: s, people: cfg.people, places: cfg.places, maps: cfg.maps }, t('expAll')); }, 'pri'),
       btn(t('impAll'), async () => { try { const x = await open(t('impAll')); if (x === undefined) return; const o = cleanSetup(x); if (!o) return toast(t('badFile')); if (!(await sure(t('sure'), t('sureAll')))) return; await putSetup(o); reload('backup'); } catch (e) { fail(e); } })), h('div', { class: 'row' }, btn(t('expMap'), () => { const m = theMap(groups); save(mapName(m), { ...m, name: mapName(m) }); })));
   }
-  function about() { add(h('h3', { text: 'Agent Diorama ' + (cfg.version || '') }), h('p', { text: t('about1') }), h('p', { text: t('about2') })); }
+  function about() { add(h('h3', { text: 'Agent Diorama ' + (cfg.version || '') }), h('p', { text: t('about1') }), h('p', { text: t('about2') }), h('p', { text: t('yt.about') }), web()); }
+  function web() { return h('div', { class: 'row' }, btn(t('yt.terms'), () => call('/api/web', { what: 'terms' }).catch(fail)), btn(t('yt.privacy'), () => call('/api/web', { what: 'privacy' }).catch(fail))); }
 }
 
 // When the building changes size, furniture and rooms near a wall stay near that wall.
@@ -91,10 +95,10 @@ export function keepWalls(m, was) {
   const f = (v, a, b, near) => { const o = a / 2, n = b / 2; return a === b ? v : o - Math.abs(v) < near ? Math.sign(v) * (n - (o - Math.abs(v))) : Math.min(n - 0.4, Math.max(0.4 - n, v)); };
   for (const x of m.floors) for (const l of [x.items, x.rooms]) for (const i of l) { const e = l === x.rooms ? 1 : 0; i.x = f(i.x, was.w, m.shell.w, e ? i.w / 2 + 1 : 2); i.z = f(i.z, was.d, m.shell.d, e ? i.d / 2 + 1 : 2); }
 }
-// Only known fields of a setup file pass. Texts never turn on by themselves and the database path is never taken over.
+// Only known fields of a setup file pass. Texts and sending never turn on by themselves and the database path is never taken over.
 export function cleanSetup(x) {
   if (!x || x.format !== 'agent-diorama-setup') return null; const s = obj(x.settings), out = { settings: {}, people: {}, places: {}, maps: {} }, pickS = (k, l) => { if (l.includes(s[k])) out.settings[k] = s[k]; };
-  pickS('lang', ['th', 'en']); pickS('mode', ['light', 'pretty']); pickS('time', ['auto', 'day', 'night']); pickS('roomNames', [true, false]);
+  pickS('lang', ['th', 'en']); pickS('mode', ['light', 'pretty']); pickS('time', ['auto', 'day', 'night']); pickS('weather', SKY); for (const k of ['roomNames', 'notify', 'notifySound']) pickS(k, [true, false]);
   for (const [k, m] of Object.entries(obj(x.maps)).slice(0, 60)) if (/^[a-zA-Z0-9-]{1,40}$/.test(k)) { const c = cleanMap(m, k); if (c) out.maps[k] = c; } if (typeof s.map === 'string' && (BASES[s.map] || out.maps[s.map])) out.settings.map = s.map;
   for (const [k, p] of Object.entries(obj(x.people)).slice(0, 2000)) if (ID.test(k)) { const q = obj(p), o = {}; if (str(q.name, 24)) o.name = str(q.name, 24); if (LOOKS.includes(q.look)) o.look = q.look; if (['private', 'hidden'].includes(q.vis)) { o.vis = q.vis; if (str(q.label, 60)) o.label = str(q.label, 60); } if (Object.keys(o).length) out.people[k] = o; }
   for (const [k, p] of Object.entries(obj(x.places)).slice(0, 60)) if (/^[a-zA-Z0-9-]{1,40}$/.test(k)) { const o = (out.places[k] = { sections: {}, agents: {} }); for (const [i, v] of Object.entries(obj(p?.sections))) if (ID.test(i) && ID.test(v)) o.sections[i] = v; for (const [i, v] of Object.entries(obj(p?.agents))) if (ID.test(i)) { const q = {}; if (ID.test(v?.floor)) q.floor = v.floor; if (ID.test(v?.seat)) { q.seat = v.seat; if (ID.test(v?.keep)) q.keep = v.keep; } o.agents[i] = q; } }
@@ -102,5 +106,5 @@ export function cleanSetup(x) {
 }
 export async function putSetup(o) {
   for (const k of Object.keys(cfg.maps)) if (!o.maps[k]) await call('/api/maps/' + k, null); for (const [k, m] of Object.entries(o.maps)) await call('/api/maps/' + k, m); for (const k of new Set([...Object.keys(cfg.places), ...Object.keys(o.places)])) await call('/api/places/' + k, o.places[k] || null);
-  await call('/api/people', o.people); await call('/api/settings', { ...o.settings, demo: cfg.settings.demo === true, showText: cfg.settings.showText === true });
+  await call('/api/people', o.people); await call('/api/settings', { ...o.settings, demo: cfg.settings.demo === true, showText: cfg.settings.showText === true, chat: cfg.settings.chat === true, tubeOn: cfg.settings.tubeOn === true });
 }

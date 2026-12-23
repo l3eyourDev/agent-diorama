@@ -1,6 +1,10 @@
 //! Reads the user's own OpenBot data. Read-only: the database is opened with mode=ro and query_only.
 //! No model calls, no writes, no network.
-use crate::text::{brief, clean};
+use crate::{
+    attention::{self, Person},
+    menu,
+    text::{brief, clean},
+};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Map, Value};
 use std::{
@@ -69,10 +73,10 @@ impl Problem {
     }
 }
 
-type Res<T> = Result<T, Problem>;
+pub type Res<T> = Result<T, Problem>;
 
-/// Where OpenBot keeps its data on this computer.
-pub fn find_db() -> Option<PathBuf> {
+/// The folders where programs keep their settings on this computer.
+pub fn roots() -> Vec<PathBuf> {
     let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
     let mut roots = vec![];
     if cfg!(windows) {
@@ -83,7 +87,26 @@ pub fn find_db() -> Option<PathBuf> {
         roots.extend(env("XDG_CONFIG_HOME"));
         roots.extend(env("HOME").map(|h| h.join(".config")));
     }
-    roots.into_iter().map(|r| r.join("OpenBot").join("openbot.db")).find(|p| p.is_file())
+    roots
+}
+
+/// Where OpenBot keeps its data on this computer.
+pub fn find_db() -> Option<PathBuf> {
+    roots().into_iter().map(|r| r.join("OpenBot").join("openbot.db")).find(|p| p.is_file())
+}
+
+/// The tables and columns of this list that the file does not have.
+pub fn lack(con: &Connection, list: &[(&str, &[&str])]) -> Res<Vec<String>> {
+    let mut out = vec![];
+    for (t, cols) in list {
+        let have: HashSet<String> = con.prepare("select name from pragma_table_info(?)")?.query_map([t], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        if have.is_empty() {
+            out.push(t.to_string());
+        } else {
+            out.extend(cols.iter().filter(|c| !have.contains(**c)).map(|c| format!("{t}.{c}")));
+        }
+    }
+    Ok(out)
 }
 
 /// Opens the file read-only and checks its tables. The list holds optional tables or columns that are not there.
@@ -94,42 +117,30 @@ pub fn open(db: &Path) -> Res<(Connection, Vec<String>)> {
     let con = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     con.busy_timeout(Duration::from_millis(2500))?;
     con.pragma_update(None, "query_only", true)?;
-    let lack = |list: &[(&str, &[&str])]| -> Res<Vec<String>> {
-        let mut out = vec![];
-        for (t, cols) in list {
-            let have: HashSet<String> = con.prepare("select name from pragma_table_info(?)")?.query_map([t], |r| r.get(0))?.collect::<Result<_, _>>()?;
-            if have.is_empty() {
-                out.push(t.to_string());
-            } else {
-                out.extend(cols.iter().filter(|c| !have.contains(**c)).map(|c| format!("{t}.{c}")));
-            }
-        }
-        Ok(out)
-    };
-    let core = lack(CORE)?;
+    let core = lack(&con, CORE)?;
     if core.len() == CORE.len() && core.iter().all(|c| !c.contains('.')) {
         return Err(Problem::NotOpenBot);
     }
     if !core.is_empty() {
         return Err(Problem::Schema(core));
     }
-    let extra = lack(EXTRA)?;
+    let extra = lack(&con, EXTRA)?;
     Ok((con, extra))
 }
 
-struct Agent {
-    id: String,
-    full: String,
-    json: Map<String, Value>,
+pub struct Agent {
+    pub id: String,
+    pub full: String,
+    pub json: Map<String, Value>,
 }
 
 /// "🟢 07 — Ann | Writer" -> "Ann". Any other name stays as it is.
-fn short(full: &str) -> String {
+pub fn short(full: &str) -> String {
     static RE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"[—–]\s*([^|]+?)\s*(?:\||$)").unwrap());
     RE.captures(full).map_or(full.trim(), |c| c.get(1).unwrap().as_str()).to_string()
 }
 
-fn load_agents(con: &Connection, extra: &[String], view: &View, sections: &HashMap<String, String>) -> Res<Vec<Agent>> {
+pub fn load_agents(con: &Connection, extra: &[String], view: &View, sections: &HashMap<String, String>) -> Res<Vec<Agent>> {
     let ok = |t: &str| !extra.iter().any(|x| x == t || x.starts_with(&format!("{t}.")));
     let paused = if ok("projection_queue_state") { "(select paused from projection_queue_state s where s.agent_id = p.agent_id)" } else { "0" };
     let sql = format!(
@@ -196,7 +207,30 @@ pub fn snapshot(db: &Path, view: &View) -> Res<Value> {
         hands.truncate(RECENT);
         explain(&con, &mut hands, view)?;
     }
-    Ok(json!({"agents": agents.into_iter().map(|a| Value::Object(a.json)).collect::<Vec<_>>(), "sections": sections, "handoffs": hands, "missing": extra, "text": view.text}))
+    let spent = menu::today(&con, view)?;
+    let (care, lost) = attention::read(&con)?;
+    for a in agents.iter_mut() {
+        let Some(c) = care.get(&a.id) else { continue };
+        if let Some(w) = c.wait.first() {
+            a.json.insert("wait".into(), json!({"kind": w.kind, "at": w.at, "n": c.wait.len()}));
+        }
+        if let Some(t) = &c.trouble {
+            a.json.insert("trouble".into(), json!({"kind": t.kind, "at": t.at}));
+        }
+    }
+    let mut missing = extra;
+    missing.extend(lost);
+    missing.sort();
+    missing.dedup();
+    Ok(json!({"agents": agents.into_iter().map(|a| Value::Object(a.json)).collect::<Vec<_>>(), "sections": sections, "handoffs": hands, "missing": missing, "text": view.text, "today": spent}))
+}
+
+/// Every agent with its state, also the hidden ones: the notifications must know them to stay quiet about them.
+pub fn people(db: &Path) -> Res<Vec<Person>> {
+    let (con, extra) = open(db)?;
+    let (mut care, _) = attention::read(&con)?;
+    let all = load_agents(&con, &extra, &View::default(), &HashMap::new())?;
+    Ok(all.into_iter().map(|a| Person { name: short(&a.full), care: care.remove(&a.id).unwrap_or_default(), id: a.id }).collect())
 }
 
 type Line = (String, String, String, String); // id, time, text, thread title
@@ -222,7 +256,7 @@ fn key(r: &Value) -> (&str, &str) {
 }
 
 /// Newest work handoffs between two agents, newest first. A reply to the sender is not a handoff.
-fn handoffs(con: &Connection, agents: &[Agent], limit: usize) -> Res<Vec<Value>> {
+pub fn handoffs(con: &Connection, agents: &[Agent], limit: usize) -> Res<Vec<Value>> {
     let known: HashSet<&str> = agents.iter().map(|a| a.id.as_str()).collect();
     let mut out: Vec<(String, String, String, String)> = vec![];
     let mut st = con.prepare(
@@ -349,7 +383,7 @@ pub fn lines(db: &Path, view: &View, agent: &str, before: &str) -> Res<Value> {
 }
 
 /// Adds the two texts to the handoffs: the work, and the command that started it. Nothing is read when text is off.
-fn explain(con: &Connection, rows: &mut [Value], view: &View) -> Res<()> {
+pub fn explain(con: &Connection, rows: &mut [Value], view: &View) -> Res<()> {
     if !rows.iter().any(|r| r["from"].is_string()) {
         return Ok(());
     }

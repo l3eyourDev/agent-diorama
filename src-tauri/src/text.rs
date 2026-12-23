@@ -2,6 +2,7 @@
 use std::sync::LazyLock;
 
 const LONG: usize = 700; // longest text that the page gets, in characters
+const ANSWER: usize = 6000; // longest answer in the chat panel
 const MASK: &str = "•••";
 
 static SECRET: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
@@ -31,8 +32,8 @@ fn mask(text: &str) -> String {
     out
 }
 
-fn cut(text: String) -> String {
-    match text.char_indices().nth(LONG) {
+fn cut(text: String, max: usize) -> String {
+    match text.char_indices().nth(max) {
         Some((i, _)) => format!("{}…", text[..i].trim_end()),
         None => text,
     }
@@ -40,18 +41,27 @@ fn cut(text: String) -> String {
 
 /// One line of plain text.
 pub fn clean(text: &str) -> String {
-    cut(mask(&text.split_whitespace().collect::<Vec<_>>().join(" ")))
+    cut(mask(&text.split_whitespace().collect::<Vec<_>>().join(" ")), LONG)
 }
 
 /// Text of a handoff: keeps the line breaks, drops chat markup and bold marks.
 pub fn brief(text: &str) -> String {
+    cut(plain(text), LONG)
+}
+
+/// An answer in the chat panel: the same rules, with more room.
+pub fn long(text: &str) -> String {
+    cut(plain(text), ANSWER)
+}
+
+fn plain(text: &str) -> String {
     let t = MARK.replace_all(text, |m: &regex::Captures| {
         let pre = match &m[2] { "agent" => "@", "attachment" | "file" => "📎 ", _ => "" };
         format!("{pre}{}", m[1].trim_start_matches('@'))
     });
     let t = t.replace("**", "").replace('`', "");
     let t = SPACE.replace_all(&t, " ");
-    cut(mask(LINES.replace_all(&t, "\n").trim()))
+    mask(LINES.replace_all(&t, "\n").trim())
 }
 
 #[cfg(test)]

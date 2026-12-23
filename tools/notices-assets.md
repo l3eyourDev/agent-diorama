@@ -10,7 +10,7 @@ Agent Diorama itself is made by l3eyourDev and is under the MIT licence (see `LI
 | People and movements (`app/assets/people`, `app/assets/anim`, and the small copies in `app/assets-s`) | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), converted to a small format | MIT, Copyright (c) 2020 Microsoft |
 | Sample furniture pack (`examples/sample-pack`) | Made for this project by `tools/make-sample-pack.mjs` | CC0 1.0 |
 
-Buildings, desks, screens, roads, flower beds, leaf pictures and the app icon are made by code or by hand for this project.
+Buildings, desks, screens, roads, flower beds, leaf pictures, the room, the windows and the cat of the close view and the app icon are made by code or by hand for this project.
 
 The avatars in use: Business_Female_01, Business_Female_02, Business_Male_01, Business_Male_02, Business_Male_03, Business_Male_04, Business_Male_05, Business_Male_06, Business_Male_07, Female_Adult_01, Female_Adult_05, Female_Adult_08, Female_Adult_09, Female_Adult_14, Female_Adult_15, Female_Adult_17, Male_Adult_01, Male_Adult_02, Male_Adult_03, Male_Adult_05, Male_Adult_06, Male_Adult_07, Male_Adult_08, Male_Adult_09, Male_Adult_10, Male_Adult_11, Male_Adult_12, Male_Adult_13, Male_Adult_14, Male_Adult_16, Male_Adult_17, Male_Adult_20, Medical_Male_03, Security_Male_01, Wood_Male_01.
 
@@ -66,6 +66,24 @@ The avatars in use: Business_Female_01, Business_Female_02, Business_Male_01, Bu
 | [Wood Floor](https://polyhaven.com/a/wood_floor) | Material | Dimitrios Savva |
 | [Wooden Display Shelves 01](https://polyhaven.com/a/wooden_display_shelves_01) | Model | James Ray Cock |
 | [Wool Boucle](https://polyhaven.com/a/wool_boucle) | Material | colormass, Rico Cilliers |
+
+## Music in the close view
+
+All nine pieces are by HoliznaCC0 and under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The licence was read on the page of each piece in December 2026. The files were changed: made smaller, set to one loudness, silence at the ends cut and a short fade added.
+
+| File in `app/assets/music` | Piece | Licence |
+|---|---|---|
+| `glad-to-be-stuck-inside.ogg` | [Glad To Be Stuck Inside](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/glad-to-be-stuck-insidemp3) | CC0 1.0 |
+| `morning-coffee.ogg` | [Morning Coffee](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/morning-coffee) | CC0 1.0 |
+| `a-little-shade.ogg` | [A Little Shade](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/a-little-shade) | CC0 1.0 |
+| `vintage.ogg` | [Vintage](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/vintagemp3) | CC0 1.0 |
+| `whatever.ogg` | [Whatever](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/whatever-2) | CC0 1.0 |
+| `ramen.ogg` | [Ramen](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/ramenmp3) | CC0 1.0 |
+| `fire-place.ogg` | [Fire Place](https://freemusicarchive.org/music/holiznacc0/winter-lofi/fire-place) | CC0 1.0 |
+| `snow-drift.ogg` | [Snow Drift](https://freemusicarchive.org/music/holiznacc0/winter-lofi/snow-drift) | CC0 1.0 |
+| `first-snow.ogg` | [First Snow](https://freemusicarchive.org/music/holiznacc0/winter-lofi/first-snowmp3) | CC0 1.0 |
+
+The sounds of rain, wind and fire are made by code for this project. No recordings are used.
 
 ## Page code
 

@@ -37,7 +37,7 @@ Everything is done with the mouse, in the app. **Settings** and **Decorate** are
 | Change the look, seat, floor or shown name of one agent, or hide the agent | Click the person, or their face at the bottom |
 | Choose who sits at a desk or chair, or swap two agents | Click the desk, chair or standing spot |
 | Change many agents at once, or the floor of a whole team | Settings > People and seats |
-| Day, night or the clock of the PC, light or pretty picture, English (the first choice) or Thai | Settings > General |
+| Day, night or the clock of the PC, weather, light or pretty picture, notifications, English (the first choice) or Thai | Settings > General |
 | Go back to how a floor or a map was | *Reset this floor* / *Reset to template* |
 | Share a map | Settings > Map and building > *Export map* / *Import map* |
 | Move everything to another PC | Settings > Backup and share |
@@ -55,6 +55,97 @@ Everything is done with the mouse, in the app. **Settings** and **Decorate** are
 |---|---|
 | ![Choose a spot for a person](docs/seat.jpg) | ![Choose a person for a spot](docs/spot.jpg) |
 
+## Who needs you
+
+![A demo agent raises a hand and waits for your OK](docs/marks.jpg)
+
+| Mark | It comes when | It goes away when |
+|---|---|---|
+| **Raised hand**, yellow | An agent asked you a question, or a routine waits for your OK | You answer or cancel in OpenBot, or the agent goes on with other work |
+| **Problem badge**, red | The last work failed, the usage limit is reached, or the AI service has a problem | New work goes well, the limit ends, or 24 hours have passed |
+
+- The counters at the top show how many agents have a mark. Click one to go to that agent.
+- Work that you stopped yourself is not a problem and gets no badge.
+- **You answer in OpenBot.** This app has no button to answer a question or approve.
+- **Windows notifications** tell you once about each new mark, also while the window is minimised. The app must be running. The text has only the name and the state. Hidden agents are never named. Notification and sound have their own switches in Settings > General, and *Send a test* tries them. If *Do not disturb* is on in Windows, the message waits in the notification centre.
+
+## The menu on the left
+
+![The Usage menu in the demo office](docs/usage.jpg)
+
+| Menu | What you see |
+|---|---|
+| **Agents** | Everybody and their state. Click a name and the camera goes there |
+| **Chat** | Write to an agent. Off at first, see below |
+| **Activity** | Who gave work to whom, what is done and what failed |
+| **Usage** | Tokens and cost for today, 7 days and 30 days, by agent and by model. Today is also at the top |
+| **Routines** | The list, the next run and the last result. View only |
+| **Skills** | Which skills each agent has loaded. View only |
+| **Library** | Files that agents attached. You can open the folder. The app never starts a file |
+
+**The cost is an estimate, not a bill.** OpenBot works it out from token prices. If you pay a monthly subscription, you do not pay this amount. Work without a known price is counted and shown as *no price*, not as zero.
+
+Hidden agents are in none of these menus, and their tokens are not in the sums.
+
+## Write to an agent
+
+![Chat with a demo agent](docs/chat.jpg)
+
+1. In this app: Settings > General > turn on *Can send messages*.
+2. In OpenBot, for each agent that you want to write to: agent settings > Permissions > *Local scripts*. This app cannot do that for you, on purpose.
+3. Click the person, then *Chat*. `Enter` sends, `Shift+Enter` makes a new line.
+
+> **Read this before step 2.** When *Local scripts* is on for an agent, **any program that runs under your Windows account can give orders to that agent**, and can also accept ordinary approval requests. Do not turn it on for an agent that is signed in to important accounts, such as a bank, mail or your shop.
+
+- A message goes out only when you press *Send* or `Enter`. The demo office never sends anything.
+- When an agent waits for your answer or your OK, the app tells you to answer in OpenBot. It has no approve button.
+- OpenBot takes 30 requests an hour for each agent at first. You can change that in OpenBot.
+- Older messages show only when *Show task and request texts* is on.
+
+## Focus view
+
+![A demo agent works at night, rain on the window](docs/focus-rain.jpg)
+
+Click a person, then **Focus**. You sit down at their desk. Everything else on the screen goes away.
+
+| | |
+|---|---|
+| ![Quiet blue: fog, street lamps and a sleeping cat](docs/focus-blue.jpg) | ![Cozy winter: snow and small lights](docs/focus-winter.jpg) |
+
+- **The person does what the agent does.** Working: types, reads, thinks, drinks. Free: leans back and stretches. Waiting for you: raises a hand and looks at you. Problem: holds the head.
+- **Three scenes:** *Rainy night* (the first choice), *Quiet blue* and *Cozy winter*. The view follows no real weather.
+- **Move the mouse** and small buttons come up for sound, scene and leaving. After 3 seconds they and the pointer go away.
+- **The small card** at the corner shows the name, the state (working, free, waiting for you, problem), the task and the last messages. It updates by itself and is view only. The texts show only when *Show task and request texts* is on. An agent with hidden texts never shows any. `H` hides the card, and the app remembers it.
+- **Keys:** `Esc` leaves and goes back to the same place in the building, `F11` fills the screen, `M` turns the sound off and on, `H` hides and shows the card.
+- **Music:** nine quiet pieces by HoliznaCC0 are in the app (CC0). You can use a folder with your own music: Settings > General > *Focus view*. Rain, wind and fire are made by the app. There is sound only in this view. Music from YouTube links is also possible, see below.
+- The screen of the person never shows real texts. A hidden agent cannot be opened.
+- This view keeps moving while you only look at it, with at most 30 pictures a second. It stops when the window is minimised.
+
+### Music from YouTube links
+
+![The YouTube player and the list in the focus view](docs/focus-youtube.jpg)
+
+*Video in the picture: Big Buck Bunny, © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
+
+This is off at first. Press the music note in the focus view, or use Settings > General > *Focus view*.
+
+1. Turn it on. Then paste one or more links from `youtube.com` or `youtu.be`, for videos or playlists.
+2. Press play. You can also skip, stop and remove links. The list stays on this PC.
+
+- **It is the official YouTube player**, always in sight, with all its own buttons. The app downloads nothing and never plays only the sound.
+- **The music stops** when you minimise the window, close it or leave the focus view. Only one source plays at a time.
+- **When you press play, the app connects to Google** and there can be advertisements. Google sees your internet address and which video plays. The [YouTube Terms of Service](https://www.youtube.com/t/terms) and the [Google Privacy Policy](https://policies.google.com/privacy) apply.
+- Some videos do not play here, because the owner does not allow it or the video is gone. The app says so and goes on to the next one.
+- YouTube is a trademark of Google LLC. Google has not made, checked or approved this app.
+
+## Weather
+
+| | |
+|---|---|
+| ![Snow by day](docs/snow.jpg) | ![Rain by night](docs/rain-night.jpg) |
+
+Choose *Auto weather* (the first choice), *Clear*, *Cloudy*, *Rain*, *Storm*, *Fog* or *Snow* at the top or in Settings > General. It changes the sky and the light, by day and by night, and nothing falls inside the building. *Auto* changes every 25 minutes. The weather is made up: the app never asks the internet for the real one. There is no weather sound.
+
 **Keys in Decorate:** drag moves, `R` turns, `Ctrl+D` copies, `Delete` removes, `Ctrl+Z` / `Ctrl+Y` undo and redo, hold `Alt` to place freely, right-drag moves the view.
 
 **Sharing:** an exported *map* holds the building, rooms and furniture, and the names that you typed for them. An exported *setup* also holds the names and ids of your agents: keep that one for yourself.
@@ -63,8 +154,11 @@ Everything is done with the mouse, in the app. **Settings** and **Decorate** are
 
 ## Privacy
 
-- **Reads only.** Your OpenBot database is opened read-only. The app never changes it.
-- **Stays on your PC.** The app has no code that goes online, its page is blocked from the internet, it opens no network port and it collects nothing.
+- **Reads the database only.** Your OpenBot database is opened read-only. The app never writes to it.
+- **One connection, inside your PC.** When you turn on *Can send messages*, the app talks to OpenBot at `127.0.0.1`, which is this PC. It refuses every other address. With the switch off it does not connect to OpenBot at all. YouTube has its own switch. The agent itself works through OpenBot and its AI service, as always.
+- **Nothing to the internet from our code, unless you play YouTube.** The page of the app is blocked from the internet, the app opens no network port and it collects nothing.
+- **YouTube is off at first.** This app uses YouTube API Services (the official embedded player). When you turn it on and press play, a separate browser process connects to YouTube and other Google addresses, also for advertisements. Google and its advertisers get your internet address, the video and facts about the browser, and may set cookies. The app gives them no data from OpenBot. The player has no way to the app, your agents, your files or addresses on this PC, and it can look up only a short list of Google addresses. It forgets its cookies when it closes. The links are kept only in the settings file on this PC: remove them from the list to delete them. Read the [Google Privacy Policy](https://policies.google.com/privacy). Questions: open an issue in this repository.
+- **The access key of OpenBot** is read from its file only for a request. The app never shows it, saves it or writes it to a log.
 - **One thing we cannot switch off.** The window is drawn by Microsoft Edge WebView2, a part of Windows. In our tests that part opened one encrypted connection to a Microsoft server a few seconds after start. We could not see what it carries. If you want none at all, block `msedgewebview2.exe` in your firewall. That also affects other apps that use WebView2.
 - **Texts are off at first.** You see who works and who hands over to whom, but not what was written. You can turn texts on in Settings > General. Then known kinds of passwords and tokens are masked. No mask can know every secret, so think before you share your screen.
 - **Agents you hide** never reach the picture: no name, no text, no handoffs.
@@ -113,10 +207,12 @@ The picture slows down when nothing happens, and stops when the mouse is still f
 ## Limits
 
 - Tested on Windows 11 only. Windows 10 was not tried. The code has no Windows-only parts in the data layer, but macOS and Linux were never tried.
-- It needs a graphics card with WebGL 2. Without one you see a list instead of the 3D picture.
+- It needs a graphics card with WebGL 2. Without one you see a list instead of the 3D picture, without the menu on the left.
+- A chat that waits for your OK to run a command or change a file gets no raised hand: OpenBot does not write that to its database. Questions and routines that wait for you are shown.
 - It reads OpenBot's own database, whose format may change with any OpenBot update. The app then says what is missing and shows the demo office until there is a new version of this app.
 - An agent has one of 35 looks. The first look is picked by the app and does not know who your agent is, so choose another one on the card. Packs add furniture, not people. A whole map is shared with *Export map*. If it uses pieces from a pack, share the pack too.
 - Only one window opens. If you start the app again, the open window comes to the front.
+- Music from YouTube works on Windows only, needs the internet, and the window must have room for a player of at least 200 x 200.
 - There is no automatic update. Get new versions from the Releases page.
 
 ## Build it yourself
@@ -131,7 +227,7 @@ npm run build
 The installer is in `src-tauri/target/release/bundle/nsis/`. The build folder needs about 2 GB.
 
 - `npm run build -- --dev` makes a quick test build that reads the page from `app/`.
-- `cargo test --release --lib` in `src-tauri/` tests the data layer.
+- `cargo test --release` in `src-tauri/` tests the data layer, the marks, the menus and the notification texts with a made-up database, and sending with a made-up OpenBot. Make a `--dev` build again after it.
 - `npm run check` looks for private data before you publish. Run it before every push.
 - `node tools/make-thumbs.mjs` makes the small pictures of the characters again. It needs a running test build with a debug port, see the top of the file.
 - `node tools/notices.mjs` writes `THIRD_PARTY_NOTICES.md` again after a change of libraries.

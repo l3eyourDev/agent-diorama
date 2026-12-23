@@ -22,7 +22,7 @@ for (const p of crates) {
 const out = [read(path.join(root, 'tools', 'notices-assets.md')), '\n## Rust crates in the app\n', 'Each name links to the source code of that crate. Crates under MPL-2.0 are used unchanged.\n', '| Crate | Licence |', '|---|---|',
   ...crates.map((p) => `| [${p.name} ${p.version}](https://crates.io/crates/${p.name}/${p.version}) | ${p.license || 'see its source'} |`), '\nThe `rusqlite` crate brings [SQLite](https://sqlite.org/copyright.html), which is in the public domain.',
   bare.length ? `\nThese crates ship no licence file of their own, only the licence name above: ${bare.join(', ')}.` : '', '\n## Licence texts\n',
-  ...[['three.js', 'app/vendor/three/LICENSE'], ['ez-tree', 'app/vendor/ez-tree/LICENSE'], ['Microsoft Rocketbox', 'app/assets/people/LICENSE'], ['CC0 1.0 (Poly Haven, N8AO, sample pack)', 'app/vendor/n8ao/LICENSE']].flatMap(([n, f]) => [`### ${n}\n`, '```text', read(path.join(root, f)), '```\n']),
+  ...[['three.js', 'app/vendor/three/LICENSE'], ['ez-tree', 'app/vendor/ez-tree/LICENSE'], ['Microsoft Rocketbox', 'app/assets/people/LICENSE'], ['CC0 1.0 (Poly Haven, music by HoliznaCC0, N8AO, sample pack)', 'app/vendor/n8ao/LICENSE']].flatMap(([n, f]) => [`### ${n}\n`, '```text', read(path.join(root, f)), '```\n']),
   ...[...texts.values()].flatMap((t) => [`### ${t.who.join(', ')}\n`, '```text', t.text.replace(/```/g, "'''"), '```\n'])].join('\n');
 fs.writeFileSync(path.join(root, 'THIRD_PARTY_NOTICES.md'), out + '\n');
 const odd = crates.filter((p) => !/\b(MIT|Apache-2\.0|BSD|ISC|Zlib|Unlicense|CC0|MPL-2\.0|Unicode|0BSD|BSL)/.test(p.license || ''));

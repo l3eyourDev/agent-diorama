@@ -6,7 +6,7 @@ import { sprig } from './leaves.js';
 import { M, C, map, box, rbox, cyl, ball, Batch, mtx, parts, scatter, rnd } from './kit.js';
 
 const PLOTS = [[0, -22]]; let HW = 10, SIDE = 4.6, PARK = true;       // half width of the building, room for the lift tower
-export const wind = { value: 0 };
+export const wind = { value: 0 }, snowy = { value: 0 };       // snowy: 0 = green, 1 = snow lies on the grass, the hedges and the trees
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const hill = (x, z) => { const r = Math.hypot(x, z * 1.15), k = smooth(82, 190, r) * smooth(10, 60, Math.abs(z - 47)); return k * (9 + 9 * Math.sin(x * 0.017 + 1.3) * Math.cos(z * 0.021) + 5 * Math.sin(x * 0.041 + z * 0.03)) + smooth(200, 420, r) * k * 22; };
 const VN = `float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -14,7 +14,7 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
 
 function swayMat(m, amp, freq = 1.6) {              // wind in the vertex shader, stronger with height (uv or y)
   m.onBeforeCompile = (s) => {
-    s.uniforms.uT = wind;
+    s.uniforms.uT = wind; s.uniforms.uSn = snowy; s.fragmentShader = 'uniform float uSn;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.82,.86),uSn*.42);');
     s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 wp = (modelMatrix * vec4(position,1.)).xyz;
       #ifdef USE_INSTANCING
@@ -100,9 +100,9 @@ export async function makeWorld(scene, lite, o = {}) {     // o: kind, w (buildi
   const N = lite ? 90 : 180, T = new THREE.PlaneGeometry(900, 900, N, N); T.rotateX(-Math.PI / 2); const TP = T.attributes.position; for (let i = 0; i < TP.count; i++) TP.setY(i, hill(TP.getX(i), TP.getZ(i)) - 0.16);
   T.computeVertexNormals(); const uv = T.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, TP.getX(i), -TP.getZ(i));
   const gm = M('leafy_grass', 3.4, { ns: 0.9, envMapIntensity: 0.8 });
-  gm.onBeforeCompile = (s) => { s.vertexShader = 'varying vec2 vG;\n' + s.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\nvG=(modelMatrix*vec4(position,1.)).xz;');
-    s.fragmentShader = `varying vec2 vG;\n${VN}\n` + s.fragmentShader.replace('#include <map_fragment>', `vec3 a1=texture2D(map,vMapUv).rgb; vec3 a2=texture2D(map,mat2(.8,.6,-.6,.8)*vMapUv*.31).rgb; float m1=vn(vG*.11),m2=vn(vG*.027+7.),m3=vn(vG*.6);
-      float wood=smoothstep(78.,120.,length(vG)); vec3 gc=mix(a1,a2,smoothstep(.3,.7,m1)); float lum=dot(gc,vec3(.33)); vec3 lawn=mix(vec3(.070,.150,.022),vec3(.125,.205,.040),m2)*(.40+lum*2.6); gc=mix(gc*.6,lawn,.86); gc*=.86+.28*m3*m1; float st=step(.5,fract(vG.x/3.2)); float dr=1.-smoothstep(60.,75.,length(vG)); gc*=1.-.07*st*dr; gc=mix(gc,vec3(.050,.095,.022)*(.7+.6*m3),wood*.75); diffuseColor.rgb*=gc;`); };
+  gm.onBeforeCompile = (s) => { s.uniforms.uSn = snowy; s.vertexShader = 'varying vec2 vG;\n' + s.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\nvG=(modelMatrix*vec4(position,1.)).xz;');
+    s.fragmentShader = `varying vec2 vG; uniform float uSn;\n${VN}\n` + s.fragmentShader.replace('#include <map_fragment>', `vec3 a1=texture2D(map,vMapUv).rgb; vec3 a2=texture2D(map,mat2(.8,.6,-.6,.8)*vMapUv*.31).rgb; float m1=vn(vG*.11),m2=vn(vG*.027+7.),m3=vn(vG*.6);
+      float wood=smoothstep(78.,120.,length(vG)); vec3 gc=mix(a1,a2,smoothstep(.3,.7,m1)); float lum=dot(gc,vec3(.33)); vec3 lawn=mix(vec3(.070,.150,.022),vec3(.125,.205,.040),m2)*(.40+lum*2.6); gc=mix(gc*.6,lawn,.86); gc*=.86+.28*m3*m1; float st=step(.5,fract(vG.x/3.2)); float dr=1.-smoothstep(60.,75.,length(vG)); gc*=1.-.07*st*dr; gc=mix(gc,vec3(.050,.095,.022)*(.7+.6*m3),wood*.75); gc=mix(gc,vec3(.66,.70,.76)*(.88+.16*m3),uSn*smoothstep(.12,.42,m3*.7+m1*.5)*(1.-.45*wood)); diffuseColor.rgb*=gc;`); };
   const land = new THREE.Mesh(T, gm); land.receiveShadow = true; g.add(land); land.name = 'land';
 
   // ---- paving

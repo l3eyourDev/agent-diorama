@@ -14,6 +14,11 @@ fn main() {
         let t = Instant::now();
         let s = data::snapshot(&db, &view).unwrap_or_else(|p| panic!("{}", p.json()));
         println!("# text={text} snapshot {} agents, {} sections, {} ms", s["agents"].as_array().unwrap().len(), s["sections"].as_array().unwrap().len(), t.elapsed().as_millis());
+        for a in s["agents"].as_array().unwrap() {
+            for k in ["wait", "trouble"].iter().filter(|k| a[**k].is_object()) {
+                println!("# mark {k} {} {} {}", a[*k]["kind"].as_str().unwrap(), a[*k]["at"].as_str().unwrap(), hash(&a["id"]));
+            }
+        }
         let t = Instant::now();
         let (mut before, mut n) = (String::new(), 0);
         for _ in 0..5 {

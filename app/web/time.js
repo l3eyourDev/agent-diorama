@@ -11,7 +11,7 @@ const LOOK = {
   night: { sun: [0xa9c2ff, 0.75, 1.1], dir: [0.5, 0.8, 0.6], fill: [0x8fa9dc, 0x2c3242, 0.3, 0.3], exp: [1.25, 1.15], fog: 0x16233c, env: 0.15, sky: 0.05, lamp: 2.4, ceil: 0.62, sign: 1.0, scr: 1.15, bloom: 0.2, room: 1.15, shell: 0.3 },
 };
 
-export function daytime({ ren, scene, sun, dir, fill, bloom, bld, rooms, crew, world, screens, size, changed, mode = 'auto' }) {
+export function daytime({ ren, scene, sun, dir, fill, bloom, bld, rooms, crew, world, screens, size, changed, light, mode = 'auto' }) {
   const env = scene.environment, rot = scene.environmentRotation, own = new Map(); let night = null, office = null, extra = null, view = 0;
 
   // light of a lit room, used by the rooms and people at night: warm ceiling lamps, cream walls, wood floor
@@ -38,6 +38,7 @@ export function daytime({ ren, scene, sun, dir, fill, bloom, bld, rooms, crew, w
   function paint() {                                 // put the values of this time on the scene
     const L = LOOK[night ? 'night' : 'day'], f = view; sun.color.setHex(L.sun[0]); sun.intensity = L.sun[1 + f]; dir.set(...L.dir).normalize(); fill.color.setHex(L.fill[0]); fill.groundColor.setHex(L.fill[1]); fill.intensity = L.fill[2 + f]; ren.toneMappingExposure = L.exp[f];
     scene.fog.color.setHex(L.fog); scene.environmentIntensity = L.env; scene.backgroundIntensity = L.sky; const g = bld.glow; g.lamp.emissiveIntensity = L.lamp; g.ceil.emissiveIntensity = L.ceil; if (g.sign) g.sign.emissiveIntensity = L.sign; for (const m of screens()) m.emissiveIntensity = L.scr; if (bloom) bloom.strength = L.bloom;
+    light?.({ sun: L.sun[1 + f], fill: L.fill[2 + f], env: L.env, exp: L.exp[f], haze: L.fog, night });                    // the weather works on top of these values
   }
   function swap() {
     if (night) { office ||= roomLight(); extra ||= glow(); inside(bld.root, LOOK.night.shell); rooms().forEach((o) => inside(o, LOOK.night.room)); inside(crew, LOOK.night.room); if (bld.car) inside(bld.car, LOOK.night.room); }
