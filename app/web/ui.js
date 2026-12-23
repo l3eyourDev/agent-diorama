@@ -1,0 +1,13 @@
+// Small building blocks for the settings and the editor. Text always goes in as plain text.
+import { t } from './i18n.js';
+export const h = (tag, o = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(o)) { if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v); } e.append(...kids.filter((x) => x != null && x !== false)); return e; };
+export const btn = (text, onclick, cls = '', o = {}) => h('button', { type: 'button', class: cls, text, onclick, ...o });
+export const sel = (opts, v, on, o = {}) => { const e = h('select', o, ...opts.map(([k, n]) => h('option', { value: k, text: n }))); e.value = v ?? ''; e.onchange = () => on(e.value, e); return e; };
+export const row = (l, ...k) => h('div', { class: 'row' }, h('span', { class: 'l', text: l }), ...k);
+export const hex = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0'), unhex = (s) => parseInt(s.slice(1), 16);
+export const colour = (v, on, tip = t('own')) => { const e = h('input', { type: 'color', value: hex(v), title: tip, 'aria-label': tip }); e.onchange = () => on(unhex(e.value)); return e; };
+export const swatches = (pal, now, on, base) => h('div', { class: 'sw' }, ...pal.map((c, i) => { const b = btn('', () => on(i), i === now ? 'on' : '', { 'aria-label': `${t('colour')} ${i + 1}` }); b.style.background = hex(c); return b; }), colour(base, on));
+export const range = (v, lo, hi, on, step = 0.1) => { const e = h('input', { type: 'range', min: lo, max: hi, step, value: v }), n = h('span', { text: v.toFixed(step < 1 ? 1 : 0) }); e.oninput = () => { n.textContent = (+e.value).toFixed(step < 1 ? 1 : 0); on(+e.value, false); }; e.onchange = () => on(+e.value, true); return [e, n]; };
+let tt = 0; export function toast(x, act) { document.getElementById('toast')?.remove(); const e = h('div', { id: 'toast', role: 'status', class: act ? 'undo' : '' }, h('span', { text: x }), act ? btn(act[0], () => { e.remove(); act[1](); }) : ''); (document.querySelector('dialog[open]') || document.body).append(e); clearTimeout(tt); tt = setTimeout(() => e.remove(), act ? 7000 : 2600); }
+export const fail = (e) => { console.error(e); toast(t('saveErr', e.message)); };
+export const sure = (title, text) => new Promise((ok) => { const d = h('dialog', { id: 'ask', class: 'ui' }, h('b', { text: title }), h('p', { text }), h('div', { class: 'row' }, btn(t('no'), () => d.close('')), btn(t('yes'), () => d.close('y'), 'pri'))); d.onclose = () => { d.remove(); ok(d.returnValue === 'y'); }; document.body.append(d); d.showModal(); });

@@ -1,0 +1,28 @@
+// First step: read the settings, then choose light, pretty or list-only before any 3D code loads.
+// A PC that draws 3D with the processor (no graphics card) never starts the 3D: it gets a plain list.
+import { cfg, loadCfg, set, status } from './cfg.js';
+import { t, page } from './i18n.js';
+const $ = (id) => document.getElementById(id), Q = new URLSearchParams(location.search);
+let gpu = ''; try { const g = document.createElement('canvas').getContext('webgl2'); if (g) { const d = g.getExtension('WEBGL_debug_renderer_info'); gpu = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER)) || 'webgl'; g.getExtension('WEBGL_lose_context')?.loseContext(); } } catch { /* no 3D */ }
+const soft = Q.has('list') || !gpu || /swiftshader|llvmpipe|softpipe|basic render|software/i.test(gpu);
+try { await loadCfg(); } catch (e) { console.error('config', e); }
+page(); const light = !(Q.has('full') || (cfg.settings.mode === 'pretty' && !Q.has('lite'))); window.office = { light, gpu };
+document.body.classList.toggle('light', light || soft); const b = $('mode'); b.textContent = t(light ? 'light' : 'pretty');
+b.onclick = async () => { await set({ mode: light ? 'pretty' : 'light' }).catch(() => {}); location.href = '/'; };
+if (soft) list(); else import('./main.js');
+
+function list() {
+  document.body.classList.add('plain'); const el = (n, x, k) => { const e = document.createElement(n); if (x) e.textContent = x; if (k) e.className = k; return e; }; let timer = 0;
+  $('plain').hidden = false; $('load').remove(); for (const i of ['mode', 'time', 'decBtn']) $(i).hidden = true;
+  $('setBtn').onclick = async () => { const { settings } = await import('./settings.js'); settings(null, 'data'); };
+  async function poll() {                            // no work while the window is hidden
+    clearTimeout(timer); if (document.hidden) return;
+    try {
+      const d = await status(), all = d.groups.flatMap((g) => g.m.map((m) => ({ ...m, team: g.name }))), n = (s) => all.filter((m) => m.status === s); for (const [id, k] of [['cWork', 'working'], ['cIdle', 'idle'], ['cPaused', 'paused']]) $(id).textContent = n(k).length; $('cTotal').textContent = all.length; $('demoTag').hidden = !d.demo; $('live').textContent = t('live', d.stamp); $('live').classList.remove('bad');
+      const ul = el('ul'); for (const m of n('working')) { const li = el('li'); li.append(el('b', m.short), el('small', m.team), el('p', m.private ? t('secret') : m.now?.text || t('started'))); ul.append(li); } if (!ul.children.length) ul.append(el('li', t('none')));
+      $('plainList').replaceChildren(el('h2', `${t('working')} ${n('working').length}`), ul, el('h2', t('nOthers')), el('p', all.filter((m) => m.status !== 'working').map((m) => m.short + (m.status === 'paused' ? ` (${t('paused')})` : '')).join(' · ')));
+    } catch { $('live').textContent = t('lost'); $('live').classList.add('bad'); }
+    timer = setTimeout(poll, 10000);
+  }
+  document.addEventListener('visibilitychange', poll); poll();
+}

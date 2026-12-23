@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Agent Diorama",
+  "version": "0.2.0",
+  "identifier": "app.agentdiorama.desktop",
+  "build": {},
+  "app": { "windows": [], "withGlobalTauri": false, "security": { "capabilities": [] } },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "l3eyourDev",
+    "copyright": "Copyright (c) 2026 l3eyourDev. MIT License.",
+    "category": "Utility",
+    "shortDescription": "Unofficial 3D companion for OpenBot",
+    "longDescription": "See your OpenBot agents work in a tiny 3D building that you design. Unofficial companion, not made by OpenBot.",
+    "licenseFile": "../LICENSE",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "resources": { "../app/": "app/", "../LICENSE": "LICENSE.txt", "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md" },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser", "languages": ["English", "Thai"], "displayLanguageSelector": false }
+    }
+  }
+}

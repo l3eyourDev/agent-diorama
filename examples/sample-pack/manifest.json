@@ -1,0 +1,50 @@
+{
+  "format": "agent-diorama-pack",
+  "version": 1,
+  "id": "sample-pack",
+  "name": {
+    "th": "แพ็กตัวอย่าง",
+    "en": "Sample pack"
+  },
+  "author": "Agent Diorama",
+  "license": "CC0-1.0",
+  "items": [
+    {
+      "id": "round-stool",
+      "file": "round-stool.glb",
+      "name": {
+        "th": "สตูลกลม",
+        "en": "Round stool"
+      },
+      "category": "seat",
+      "seats": [
+        {
+          "x": 0,
+          "z": 0,
+          "ry": 0,
+          "kind": "sit"
+        }
+      ]
+    },
+    {
+      "id": "paper-lamp",
+      "file": "paper-lamp.glb",
+      "name": {
+        "th": "โคมกระดาษ",
+        "en": "Paper lamp"
+      },
+      "category": "light"
+    },
+    {
+      "id": "sunset-picture",
+      "file": "sunset-picture.glb",
+      "name": {
+        "th": "ภาพพระอาทิตย์ตก",
+        "en": "Sunset picture"
+      },
+      "category": "wall",
+      "wall": true,
+      "y": 1.6
+    }
+  ]
+}

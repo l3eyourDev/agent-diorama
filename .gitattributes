@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.ico binary
+*.glb binary
+*.hdr binary
+*.bin binary
+*.gz binary
+app/vendor/** linguist-vendored

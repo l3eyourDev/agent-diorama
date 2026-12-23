@@ -1,0 +1,12 @@
+node_modules/
+target/
+src-tauri/gen/
+*.log
+*.db
+*.db-wal
+*.db-shm
+.env*
+.DS_Store
+Thumbs.db
+# private word list for tools/check.mjs
+private-words.txt
