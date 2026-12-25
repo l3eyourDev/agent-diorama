@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Agent Diorama",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "identifier": "app.agentdiorama.desktop",
   "build": {},
   "app": { "windows": [], "withGlobalTauri": false, "security": { "capabilities": [] } },

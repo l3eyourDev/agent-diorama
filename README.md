@@ -25,11 +25,11 @@ No OpenBot on this PC? You still get the demo office to play with.
 
 ## Make it yours
 
-Everything is done with the mouse, in the app. **Settings** and **Decorate** are at the top.
+Everything is done with the mouse, in the app. **View**, **Walk**, **Decorate** and **Settings** are at the top.
 
 | You want to | Go to |
 |---|---|
-| Change the whole map (office tower, one-floor open office, cafe, home studio) | Settings > Map and building > *Use this map* |
+| Change the whole map (office tower, one-floor open office, cafe, home studio, AI office) | Settings > Map and building > *Use this map* |
 | Add, copy, move, rename or delete floors, change size, roof, windows, walls, surroundings, the sign | Settings > Map and building |
 | Add, move, turn, copy or delete furniture | *Decorate* > Furniture |
 | Change floor and wall materials or colours | *Decorate* > Floor and walls |
@@ -37,7 +37,8 @@ Everything is done with the mouse, in the app. **Settings** and **Decorate** are
 | Change the look, seat, floor or shown name of one agent, or hide the agent | Click the person, or their face at the bottom |
 | Choose who sits at a desk or chair, or swap two agents | Click the desk, chair or standing spot |
 | Change many agents at once, or the floor of a whole team | Settings > People and seats |
-| Day, night or the clock of the PC, weather, light or pretty picture, notifications, English (the first choice) or Thai | Settings > General |
+| Day, night or the clock of the PC, weather, light or pretty picture | *View* |
+| Notifications, room names, agents on a break, English (the first choice) or Thai | Settings > General |
 | Go back to how a floor or a map was | *Reset this floor* / *Reset to template* |
 | Share a map | Settings > Map and building > *Export map* / *Import map* |
 | Move everything to another PC | Settings > Backup and share |
@@ -54,6 +55,18 @@ Everything is done with the mouse, in the app. **Settings** and **Decorate** are
 | | |
 |---|---|
 | ![Choose a spot for a person](docs/seat.jpg) | ![Choose a person for a spot](docs/spot.jpg) |
+
+## Furniture that agents look after
+
+![Work stations with the names of the agents that look after them](docs/objects.jpg)
+
+*Decorate* has 107 kinds of things for an office or a home. 32 of them are **work stations for AI jobs**, in five groups: systems and code, video and sound, design, writing and planning, and service and office.
+
+- **Each station can have one agent who looks after it.** The app suggests one from the words in the agent's job title. You can choose another or none: click the station.
+- The owner's name is above the station. A working agent goes there, and its screens light up.
+- The card of a station shows the owner and what they are doing, with a button to chat.
+- **A station does no work by itself.** It only shows who does that kind of job. The screens show patterns, never real data.
+- The map *AI office* has all 32 stations.
 
 ## Who needs you
 
@@ -138,13 +151,39 @@ This is off at first. Press the music note in the focus view, or use Settings > 
 - Some videos do not play here, because the owner does not allow it or the video is gone. The app says so and goes on to the next one.
 - YouTube is a trademark of Google LLC. Google has not made, checked or approved this app.
 
+## Walk around yourself
+
+![Your own character walks in the office](docs/walk.jpg)
+
+Press *Walk* at the top. You get your own character: choose one of the 35 looks and a name.
+
+- **Walk:** `W` `A` `S` `D` or the arrow keys, hold `Shift` to run. Or click the floor or the small map.
+- **Talk:** press a face at the bottom and your character walks to that person, also to another floor. Or walk there and press `E`. The same card and chat open.
+- **Use things:** press `E` near a chair, a desk or computer, the board, the coffee or water, a bookcase or a screen.
+- **Lift:** stand at the lift and press `E`, or press a floor in the list.
+- Drag to turn the camera, scroll to go closer. `Esc` or the same button goes back.
+
+Your character is only a picture in this window. It is not sent anywhere, other people cannot join, and it changes nothing in OpenBot.
+
+*Pretty mode* draws much more while you walk and works the graphics card hard. Use *Light mode* if the PC gets warm or slow.
+
+**Free agents take breaks.** They get up for coffee, write on the board, chat and go back. Agents that work or wait for you stay where they are. Switch it off in Settings > General > *Idle agents move around*.
+
+## Let an agent change the map
+
+Off at first. Switch it on in Settings > General > *Let an agent change the map*. The app then keeps a folder with the map as a file, a picture of it and a short guide, and you can ask an agent that may write files on this PC "add a kitchen". The new map shows by itself.
+
+- The file is data only. Anything else in it, such as code, an unknown piece or a web address, is refused and the old map stays.
+- The old map is saved before every change. Press *Undo* in the message or in Settings to go back.
+- While it is on, any program under your Windows account can write that file. It can only change the map.
+
 ## Weather
 
 | | |
 |---|---|
 | ![Snow by day](docs/snow.jpg) | ![Rain by night](docs/rain-night.jpg) |
 
-Choose *Auto weather* (the first choice), *Clear*, *Cloudy*, *Rain*, *Storm*, *Fog* or *Snow* at the top or in Settings > General. It changes the sky and the light, by day and by night, and nothing falls inside the building. *Auto* changes every 25 minutes. The weather is made up: the app never asks the internet for the real one. There is no weather sound.
+Choose *Auto weather* (the first choice), *Clear*, *Cloudy*, *Rain*, *Storm*, *Fog* or *Snow* in *View* at the top. It changes the sky and the light, by day and by night, and nothing falls inside the building. *Auto* changes every 25 minutes. The weather is made up: the app never asks the internet for the real one. There is no weather sound.
 
 **Keys in Decorate:** drag moves, `R` turns, `Ctrl+D` copies, `Delete` removes, `Ctrl+Z` / `Ctrl+Y` undo and redo, hold `Alt` to place freely, right-drag moves the view.
 
@@ -202,7 +241,7 @@ A pack is a ZIP (or a folder) with your own GLB models and one `manifest.json`. 
 
 ## Light on your PC
 
-The picture slows down when nothing happens, and stops when the mouse is still for a while, when another window is in front, or when it is minimised. *Light mode* is on at first. *Pretty mode* adds soft shadows and needs about three times the graphics memory.
+The picture slows down when nothing happens, and stops when the mouse is still for a while, when another window is in front, or when it is minimised. *Light mode* is on at first. *Pretty mode* adds soft shadows and needs about three times the graphics memory. Walking in *Pretty mode* puts a heavy load on the graphics card.
 
 ## Limits
 

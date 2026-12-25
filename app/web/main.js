@@ -6,10 +6,12 @@ import { manager, C, cyl, rbox, mtx } from './kit.js';
 import { makeWorld, wind } from './world.js';
 import { building, setShell, wallMat, AT, FH, W, D } from './building.js';
 import { engine, yOf } from './handoff.js';
+import { life } from './life.js';
 import { CAT, DESK_Y, SCR, addPacks } from './cat.js';
 import { Floor } from './floor.js';
 import { Person, clip } from './people.js';
 import { studio } from './faces.js';
+import { owners } from './owners.js';
 import { cards } from './card.js';
 import { menu } from './menu.js';
 import { edges, spend } from './ui.js';
@@ -49,8 +51,8 @@ if (!lite) {
 }
 
 // ---------- state
-const B = [], people = new Map(), byId = new Map(); let map = null, one = false, tall = 20, dress = null, focus = -1, sel = null, fly = null, shadowDue = 0, bld = null, E = null, follow = null, H = null, cams = null, T = null, K = null, M = null, S = null, F = null, woke = true; const crew = new THREE.Group();
-const state = { data: null, at: AT, get focus() { return focus; }, get follow() { return follow?.a.m.short; }, get sel() { return sel?.m.short; }, people, B, cam, ctl, scene, ren, lite, gpu, get map() { return map; }, get rate() { return rate(); }, get time() { return T; }, get sky() { return S; }, get E() { return E; }, get lift() { return bld.lift; }, get F() { return F; } };
+const B = [], people = new Map(), byId = new Map(); let map = null, one = false, tall = 20, dress = null, focus = -1, sel = null, fly = null, shadowDue = 0, bld = null, E = null, follow = null, H = null, cams = null, T = null, K = null, M = null, S = null, F = null, woke = true, walker = null, L = null; const crew = new THREE.Group();
+const state = { data: null, at: AT, get focus() { return focus; }, get follow() { return follow?.a.m.short; }, get sel() { return sel?.m.short; }, people, B, cam, ctl, scene, ren, lite, gpu, get map() { return map; }, get rate() { return rate(); }, get time() { return T; }, get sky() { return S; }, get E() { return E; }, get lift() { return bld.lift; }, get F() { return F; }, get walker() { return walker; } };
 window.diorama = state;
 
 function fitShadow() {
@@ -63,29 +65,39 @@ function show(i) {                                  // which floor is open, -1 =
   if (one) i = 0; focus = i; B.forEach((b, k) => { b.g.visible = i < 0 || k <= i; b.inside.visible = i < 0 || k === i; b.fine.visible = k === i; const open = i < 0 || k === i; b.glass.opacity = open ? 0.24 : 0.94; b.glass.color.set(open ? 0xcfe2ea : 0x4d6272); b.sides.forEach((s) => { s.full.visible = true; s.low.visible = false; }); }); bld.roof.visible = i < 0; document.querySelectorAll('#floors button').forEach((e) => e.classList.toggle('on', +e.dataset.f === i));
   $('backBtn').hidden = one || i < 0; T.view(i >= 0); ctl.maxDistance = i < 0 ? 110 : 60; ctl.minDistance = i < 0 ? 5 : 1.2; hint(); fitShadow(); areas();
 }
-const hint = () => { $('hint').textContent = dress ? t('edHint') : follow ? t('hFollow', follow.a.m.short) : t(focus < 0 ? 'hAll' : one ? 'hOne' : 'hIn'); $('backBtn').textContent = t(one ? 'backRoom' : 'backAll'); };
+const hint = () => { $('hint').textContent = dress ? t('edHint') : walker ? t(one ? 'yHint1' : 'yHint') : follow ? t('hFollow', follow.a.m.short) : t(focus < 0 ? 'hAll' : one ? 'hOne' : 'hIn'); $('backBtn').textContent = t(one ? 'backRoom' : 'backAll'); };
 // ---- room names, shown while a floor is open
 let tags = []; function areas() { tags.forEach((e) => e.e.remove()); tags = []; if (focus < 0 || cfg.settings.roomNames === false) return; for (const q of B[focus].fl.data.rooms) if (q.name) { const e = mkEl('div', 'area', q.name); labels.append(e); tags.push({ e, p: new THREE.Vector3(AT.x + q.x, B[focus].y + 0.05, AT.z + q.z + q.d / 2 - 0.35) }); } }
 // the view of one floor, in the middle of the part of the window that no panel covers
 const inP = (i) => {
-  const [l, r] = dress ? [350, 12] : edges(), z = Math.min(document.body.classList.contains('menu-open') ? 1.9 : 1.42, Math.max(document.body.classList.contains('placing') ? 1.1 : 1, 1.4 * innerHeight / Math.max(300, innerWidth - l - r)));
+  const [l, r] = dress ? [12, 12] : edges(), z = dress ? Math.min(2.2, Math.max(1, 1.4 * innerHeight / Math.max(300, innerWidth - 24), 0.86 * innerHeight / Math.max(150, innerHeight - 78 - dress.low))) : Math.min(document.body.classList.contains('menu-open') ? 1.9 : 1.42, Math.max(document.body.classList.contains('placing') ? 1.1 : 1, 1.4 * innerHeight / Math.max(300, innerWidth - l - r)));
   const k = Math.max(W / 20, D / 14, 0.62), p = B[i].pos, a = new THREE.Vector3(-7.7, 17.3, 19.4).multiplyScalar(k * z), b = new THREE.Vector3(p.x + 1.2 * k, p.y + 0.2, p.z + 0.6 * k), side = new THREE.Vector3(-a.z, 0, a.x).normalize().multiplyScalar(((l - r + 2 * baseX()) / innerHeight) * a.length() * Math.tan(cam.fov * Math.PI / 360));
-  b.add(side); return [a.add(b), b];
+  b.add(side); inP.last = a.add(b); return [a, b];
 };
-function enter(i) { const had = follow || sel; stop(); unsel(); if (i === focus && !had) return; if (focus !== i) { const id = i, inside = focus >= 0; setTimeout(() => { if (fly && fly.id === id) show(id); }, Q.has('jump') || inside ? 0 : 620); } go(...inP(i), 1.5, () => { if (focus !== i) show(i); }); fly.id = i; $('backBtn').hidden = one; }
-function leave() { stop(); unsel(); if (one) { go(...inP(0), 1.2); $('backBtn').hidden = true; return; } go(HOME.p.clone(), HOME.t.clone(), 1.5); if (focus >= 0) show(-1); $('backBtn').hidden = true; }
+function enter(i) { if (walker) return walker.floor(i); const had = follow || sel; stop(); unsel(); if (i === focus && !had) return; if (focus !== i) { const id = i, inside = focus >= 0; setTimeout(() => { if (fly && fly.id === id) show(id); }, Q.has('jump') || inside ? 0 : 620); } go(...inP(i), 1.5, () => { if (focus !== i) show(i); }); fly.id = i; $('backBtn').hidden = one; }
+function leave() { if (walker) return walkOn(false); stop(); unsel(); if (one) { go(...inP(0), 1.2); $('backBtn').hidden = true; return; } go(HOME.p.clone(), HOME.t.clone(), 1.5); if (focus >= 0) show(-1); $('backBtn').hidden = true; }
 function back() {
-  if (M?.esc() || K?.esc()) return;
+  if (M?.esc() || K?.esc()) return; if (walker) return walker.esc() || (sel ? unsel() : walkOn(false));
   if (follow) { const keep = follow.keep, on = follow.a.at; stop(); unsel(); if (keep && focus < 0 && !follow) { enter(on); return; } hint(); $('backBtn').hidden = focus < 0; if (focus < 0) go(HOME.p.clone(), HOME.t.clone(), 1.3); else if (keep) go(...inP(focus), 1.1); return; }
   if (sel) { unsel(); if (focus >= 0) go(...inP(focus), 1.1); else leave(); } else if (dress) dress.close(); else if (focus >= 0 || fly) leave(); else if (cam.position.distanceTo(HOME.p) > 1) leave();
 }
 // ---------- choose a person (portrait or 3D figure): open the floor, go there and stay with the person
 function unsel() { if (!sel) return; sel = null; H?.pick(); M?.pick(null); }
-function select(a) { if (!a) return; if (sel !== a) { sel = a; H?.pick(); } watch(a, true); K?.person(a); M?.pick(a); }
+function select(a) { if (!a) return; if (walker) return walker.goTo(a); if (sel !== a) { sel = a; H?.pick(); } watch(a, true); K?.person(a); M?.pick(a); }
 // ---------- follow: only after a press on a portrait, a person or the button; the user can still turn and zoom
 function stop() { if (!follow) return; follow = null; ctl.enabled = true; rows(); H?.who(); }
-function watch(a, keep) { if (fly) fly = null; follow = { a, keep, mode: null, t: new THREE.Vector3(), k: 1 }; ctl.enabled = true; $('backBtn').hidden = false; rows(); hint(); H?.who(); }
-
+function watch(a, keep) { if (walker) return walker.goTo(a); if (fly) fly = null; follow = { a, keep, mode: null, t: new THREE.Vector3(), k: 1 }; ctl.enabled = true; $('backBtn').hidden = false; rows(); hint(); H?.who(); }
+// ---------- walk mode: the user's own character (walk.js). The camera stays behind it until the user goes back to the team view
+async function walkOn(v, at) {
+  if (!v) { if (!walker) return; const f = focus, w = walker; walker = null; unsel(); w.free(); document.body.classList.remove('walking'); { const s = $('walkBtn').querySelector('span'); (s || $('walkBtn')).textContent = t('yOn'); } again(); if (one || f < 0) leave(); else { show(f); go(...inP(f), 1.1); $('backBtn').hidden = false; } return; }
+  if (walker || walkOn.busy || !up || F) return; walkOn.busy = true;
+  try {
+    const { walk } = await import('./walk.js'); if (dress) dress.close(); if (dress) return; K.esc(); stop(); unsel(); fly = null;
+    walker = walk({ B, E, cam, ctl, crew, people, byId, lift: bld.lift, labels, state, el, ray, aim, hitA, focus: () => focus, show, sel: () => sel, drop: unsel, talking: () => K.open || !!K.placing || !!M.open, touch: () => api.touch(), join: (o) => T.join(o), station: { open: (f, id) => K.station(f, id), close: () => K.close(), hit: (r) => O.hit(r), near: (...q) => O.near(...q), card: (s) => (s.card ||= { card: { f: s.f, item: s.item } }) }, meet: (a) => { if (sel !== a) { sel = a; H.pick(); } K.person(a); M.pick(a); } }, at);
+    document.body.classList.add('walking'); { const s = $('walkBtn').querySelector('span'); (s || $('walkBtn')).textContent = t('yOff'); } again(); hint(); api.touch();
+  } finally { walkOn.busy = false; }
+}
+const again = () => { for (const a of people.values()) a.sz = null; };          // the name tags have another size in the two views
 function followTick(dt) {
   const f = follow, a = f.a, out = a.ride, sit = f.keep && a.seated && !a.active(), mode = out ? 'lift' : (sit ? 'sit' : 'in') + a.at; if (!a.active() && !f.keep) { f.end = (f.end || 0) + dt; if (f.end > 2.5) { stop(); hint(); $('backBtn').hidden = focus < 0; return; } } else f.end = 0;
   V.copy(a.pos()); V.y += out ? 1.3 : sit ? 1.24 : 1.05; if (mode !== f.mode) { f.mode = mode; const to = out ? -1 : a.at; if (focus < 0 && to >= 0 && cam.position.distanceTo(V) > 22) f.due = to; else { f.due = null; if (focus !== to) show(to); } $('backBtn').hidden = false; hint(); f.d = Math.min(1.6, 0.9 + cam.position.distanceTo(V) / 40); f.off0 = cam.position.clone().sub(ctl.target); f.t0 = ctl.target.clone(); const y = a.face + (a.st === 'working' ? 0.95 : 0.35); f.off1 = out ? new THREE.Vector3(6.4, 1.6, 9.4) : sit ? new THREE.Vector3(Math.sin(y) * 2.6, 0.85, Math.cos(y) * 2.6) : new THREE.Vector3(-3.4, 4.2, 5.8); f.k = 0; }
@@ -100,8 +112,8 @@ const V = new THREE.Vector3(), V2 = new THREE.Vector3();
 const mark1 = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.56, 56).rotateX(-Math.PI / 2), mk({ color: 0xffffff, opacity: 0.95 })); mark1.renderOrder = 3; crew.add(mark1);
 const FOLD = [0x2f6fb3, 0xd98a2b, 0x3f8f6b, 0xb5483f];
 class Agent {
-  constructor(m, f, i, look, spot) {
-    this.spot = spot;
+  constructor(m, f, i, look, spot, station) {
+    this.spot = spot; this.station = station;
     this.f = this.at = f; this.i = i; this.seed = (f * 11 + i) * 0.37 + 0.2;
     this.p = new Person(this.look = look, this.seed); this.p.walkClip(i % 2 ? 'walk_neutral' : 'walk_neutral_02'); this.ring = new THREE.Group(); this.r1 = new THREE.Mesh(ringG, RM.idle[0]); this.r2 = new THREE.Mesh(discG, RM.idle[1]); this.ring.add(this.r1, this.r2); this.r1.renderOrder = this.r2.renderOrder = 2; crew.add(this.p.root, this.ring);
     this.cup = new THREE.Mesh(cyl(0.036, 0.03, 0.09, 16), C(0xffffff, 0.35)); this.cup.visible = false; this.fold = new THREE.Group(); { const k = new THREE.Mesh(rbox(0.3, 0.012, 0.22, 0.004), C(FOLD[i % 4], 0.6)), w = new THREE.Mesh(rbox(0.28, 0.008, 0.21, 0.002), C(0xffffff, 0.8)); w.position.set(0, 0.002, -0.012); k.castShadow = true; this.fold.add(k, w); } this.fold.visible = false;
@@ -110,24 +122,24 @@ class Agent {
     this.set(m);
   }
   set(m) {
-    const st = COL[m.status] ? m.status : 'idle', first = !this.m, ch = st !== this.st || first; this.m = m; this.nm.textContent = m.short; this.tell(st); this.care(); if (!ch) return; this.st = st; this.pill.className = 'tag ' + st; this.dot.className = 'd ' + DOT[st]; [this.r1.material, this.r2.material] = RM[st];
+    const st = COL[m.status] ? m.status : 'idle', first = !this.m, ch = st !== this.st || first; this.m = m; this.nm.textContent = m.short; this.tell(st); this.care(); if (!ch) return; this.st = st; this.pill.className = 'tag ' + st; this.pill.dataset.s = t(st); this.dot.className = 'd ' + DOT[st]; [this.r1.material, this.r2.material] = RM[st];
     if (first || !E) return this.reset(); if (E.busy(this)) { this.dirty = true; return; } this.settle();
   }
   tell(st) {                                         // the latest progress line, only while the person works
     const x = st !== 'working' ? '' : this.m.private ? t('secret') : this.m.now?.text || (state.data?.text === false ? '' : t('started')); if (x === this.line) return; this.line = x; this.txt.textContent = x; this.act.classList.toggle('dim', !this.m.now?.text); this.sz = null; if (x) { this.act.classList.remove('new'); void this.act.offsetWidth; this.act.classList.add('new'); }
   }
   care() {                                           // the badge: waits for the user (first), or has a problem
-    const k = this.m.wait ? this.m.wait.kind : this.m.trouble ? 'bad' : ''; if (k === this.ck) return; this.ck = k; this.sz = null; this.flag.hidden = !k; this.flag.className = 'flag ' + (this.m.wait ? 'ask' : 'bad'); this.flag.replaceChildren(...(k ? [badge(!!this.m.wait), t(k === 'bad' ? 'trouble' : k === 'approve' ? 'askApprove' : 'askYou')] : []));
+    const k = this.m.wait ? this.m.wait.kind : this.m.trouble ? 'bad' : ''; if (k) E?.recall(this); if (k === this.ck) return; this.ck = k; this.sz = null; this.flag.hidden = !k; this.flag.className = 'flag ' + (this.m.wait ? 'ask' : 'bad'); this.flag.replaceChildren(...(k ? [badge(!!this.m.wait), t(k === 'bad' ? 'trouble' : k === 'approve' ? 'askApprove' : 'askYou')] : []));
   }
-  settle() { this.dirty = false; if (this.pick() === this.home) this.pose(0.8); else if (!awake()) this.reset(); else E.move(this); }
+  settle() { if (E.away(this)) { this.dirty = true; E.recall(this); return; } this.dirty = false; if (this.pick() === this.home) this.pose(0.8); else if (!awake()) this.reset(); else E.move(this); }
   done() { if (this.dirty) this.settle(); }
-  pick() { const { own, rest } = this.spot; return this.st !== 'idle' || !rest ? own : rest; }
+  pick() { if (this.station && this.st === 'working' && !this.m.wait && !this.m.trouble) return this.station; const { own, rest } = this.spot; return this.st !== 'idle' || !rest ? own : rest; }
   replan(now) { if (now) { this.home = this.pick(); this.dirty = false; } }
   pose(fade) {                                       // what the body does at its own place
-    const h = this.home, p = this.p, desk = !!h.desk; this.seated = desk || !!h.sit; p.typing = desk && this.st === 'working' ? 1 : 0; p.deskY = DESK_Y + 0.012; p.keyZ = 0.38; p.lift = h.lift || 0; this.cup.visible = !!h.cup;
+    const h = this.home, p = this.p, desk = !!h.desk || (!!h.station && h.act === 'desk'); this.seated = desk || !!h.sit; p.typing = desk && this.st === 'working' ? 1 : 0; p.deskY = DESK_Y + 0.012; p.keyZ = 0.38; p.lift = h.lift || 0; this.cup.visible = !!h.cup;
     p.play(!desk ? h.clips || ['sit_chair_idle_neutral_01', 'sit_chair_breathe_01', 'sit_chair_idle_relaxed_01'] : this.st === 'working' ? ['sit_table_idle_neutral_01', 'sit_table_breathe_01'] : this.st === 'paused' ? ['sit_table_gestic_thoughtful', 'sit_table_breathe_01'] : ['sit_table_idle_relaxed_01', 'sit_table_breathe_01', 'sit_table_idle_look_around'], fade);
   }
-  reset() { this.home = this.pick(); this.dirty = false; this.at = this.f; this.ride = false; this.x = this.home.x; this.z = this.home.z; this.face = this.home.ry; this.p.wt = this.p.ww = 0; if (this.home.chair !== undefined) B[this.f].chairs.set(this.home.chair); this.pose(0); this.folder(false); this.sync(); }
+  reset() { E?.unplay(this); this.seated = false; this.home = this.pick(); this.dirty = false; this.at = this.f; this.ride = false; this.x = this.home.x; this.z = this.home.z; this.face = this.home.ry; this.p.wt = this.p.ww = 0; if (this.home.chair !== undefined) B[this.f].chairs.set(this.home.chair); this.pose(0); this.folder(false); this.sync(); }
   sync() { const y = this.y = this.ride ? bld.lift.y + 0.035 : yOf(this.at); this.p.root.position.set(this.x, y, this.z); this.p.root.rotation.y = this.face; this.ring.position.set(this.x, y + 0.016, this.z); }
   swing(roll, yaw) { const h = this.home; this.face = h.ry + yaw; this.x = h.x - Math.sin(h.ry) * roll; this.z = h.z - Math.cos(h.ry) * roll; B[this.f].chairs.set(h.chair, roll, yaw); this.sync(); }
   folder(on) { this.fold.visible = on; }
@@ -136,7 +148,7 @@ class Agent {
   pos() { return this.p.root.getWorldPosition(new THREE.Vector3()); }
   drop() { E?.drop(this); clearTimeout(this.bt); if (follow?.a === this) stop(); if (sel === this) unsel(); this.tag.remove(); cams.drop(this.p); this.p.free(); this.ring.removeFromParent(); }
 }
-let known = null, faceOf = new Map();
+let known = null, faceOf = new Map(), O = null;
 // who is on which floor, in the order of the sections
 function crews(d) { const L = map.floors.map(() => []), P = places(); d.groups.forEach((g, k) => { const f = floorOf(map.floors, k, g.id, P); for (const m of g.m) { const own = P.agents[m.id], i = map.floors.findIndex((x) => x.id === own?.floor), n = i >= 0 ? i : f, keep = own?.keep || ''; L[n].push({ m, seat: !keep || keep === map.floors[n].id ? own?.seat : undefined, keep: !!keep }); } }); return L; }   // keep: a seat that counts only on that floor
 function seat(f, list, was) {                             // gives everybody on a floor a place; true when somebody has to move
@@ -144,7 +156,7 @@ function seat(f, list, was) {                             // gives everybody on 
 }
 function apply(d, all, was) {                             // update only what changed, the camera never moves
   state.data = d; const seen = new Set(), n = { working: 0, idle: 0, paused: 0 }; faceOf = looks(d.agents); for (const a of d.agents) n[COL[a.status] ? a.status : 'idle']++; $('cWork').textContent = n.working; $('cIdle').textContent = n.idle; $('cPaused').textContent = n.paused; $('cTotal').textContent = d.agents.length;
-  crews(d).forEach((list, f) => { if (all) B[f].key = ''; seat(f, list, was); list.forEach(({ m }, i) => { seen.add(m.id); const spot = B[f].spots.get(m.id), lk = faceOf.get(m.id); let a = people.get(m.id); if (a && (a.f !== f || a.look !== lk)) { a.drop(); a = null; } if (a) { a.i = i; if (all || a.spot.own.key !== spot.own.key || a.spot.rest?.key !== spot.rest?.key) { a.spot = spot; if (all) { E?.drop(a); a.m = m; a.st = COL[m.status] ? m.status : 'idle'; a.reset(); } else if (E?.busy(a)) a.dirty = true; else if (was) a.settle(); else a.reset(); } a.set(m); } else people.set(m.id, a = new Agent(m, f, i, lk, spot)); byId.set(m.id, a); }); const w = list.filter((x) => x.m.status === 'working').length; if (B[f].cnt) B[f].cnt.textContent = t('count', list.length, w); });
+  crews(d).forEach((list, f) => { if (all) B[f].key = ''; seat(f, list, was); const at = O?.assign(f, new Set(list.map((x) => x.m.id))); list.forEach(({ m }, i) => { seen.add(m.id); const st = at?.get(m.id) || null, spot = B[f].spots.get(m.id), lk = faceOf.get(m.id); let a = people.get(m.id); if (a && (a.f !== f || a.look !== lk)) { a.drop(); a = null; } if (a) { a.i = i; if (a.station?.sig !== st?.sig || a.station?.station !== st?.station) a.station = st; if (all || a.spot.own.key !== spot.own.key || a.spot.rest?.key !== spot.rest?.key) { a.spot = spot; if (all) { E?.drop(a); a.m = m; a.st = COL[m.status] ? m.status : 'idle'; a.reset(); } else if (E?.busy(a)) a.dirty = true; else if (was) a.settle(); else a.reset(); } a.set(m); if (E && a.home !== a.pick()) { if (E.busy(a)) a.dirty = true; else a.settle(); } } else people.set(m.id, a = new Agent(m, f, i, lk, spot, st)); byId.set(m.id, a); }); const w = list.filter((x) => x.m.status === 'working').length; if (B[f].cnt) B[f].cnt.textContent = t('count', list.length, w); });
   for (const [k, a] of people) if (!seen.has(k)) { a.drop(); people.delete(k); byId.delete(k); }
   floorNames(map, d.groups, places()).forEach((x, f) => { if (B[f].label === x) return; B[f].label = x; B[f].name(x); if (B[f].btnT) B[f].btnT.nodeValue = x; }); notice(d);
   const hs = d.handoffs || [], fresh = known ? hs.filter((h) => !known.has(h.id)).reverse() : []; known = known || new Set(); hs.forEach((h) => known.add(h.id));
@@ -177,17 +189,18 @@ const vis = (a) => focus < 0 || (a.ride ? bld.lift.y <= B[focus].y + 0.3 : a.at 
 const hot = (i) => document.querySelectorAll('#floors button').forEach((e) => e.classList.toggle('hot', +e.dataset.f === i));
 const wh = { i: -1, n: 0, t: 0 }; let dn = null; const el = ren.domElement;
 el.addEventListener('pointerdown', (e) => { dn = [e.clientX, e.clientY, e.button]; });
-el.addEventListener('pointerup', (e) => { if (!dn || dn[2] !== 0 || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 6 || fly || dress || (follow && !follow.keep)) return; aim(e); const a = hitA(); if (K?.click(ray.ray, a)) return; if (focus >= 0) { if (a) return select(a); const [i] = hitB(); if (i >= 0 && i !== focus) enter(i); } else { const [i] = hitB(); if (i >= 0) enter(i); } });
-el.addEventListener('pointermove', (e) => { if (e.buttons || fly || dress || (follow && !follow.keep)) return; aim(e); if (focus < 0) { const [i] = hitB(); el.style.cursor = i >= 0 ? 'pointer' : 'grab'; hot(i); } else { const a = hitA(), s = a ? null : K?.hit(ray.ray); K?.hover(s); el.style.cursor = a || s ? 'pointer' : 'grab'; } });
+el.addEventListener('pointerup', (e) => { if (!dn || dn[2] !== 0 || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 6 || fly || dress || (follow && !follow.keep)) return; if (walker) return walker.click(e); aim(e); const a = hitA(); if (K?.click(ray.ray, a)) return; if (focus >= 0) { if (a) return select(a); const [i] = hitB(); if (i >= 0 && i !== focus) enter(i); } else { const [i] = hitB(); if (i >= 0) enter(i); } });
+el.addEventListener('pointermove', (e) => { if (e.buttons || fly || dress || (follow && !follow.keep)) return; aim(e); if (walker) { el.style.cursor = hitA() || walker.hit(ray.ray) || O?.hit(ray.ray) ? 'pointer' : 'default'; return; } if (focus < 0) { const [i] = hitB(); el.style.cursor = i >= 0 ? 'pointer' : 'grab'; hot(i); } else { const a = hitA(), s = a ? null : K?.hit(ray.ray); K?.hover(s); el.style.cursor = a || s || O?.hit(ray.ray) ? 'pointer' : 'grab'; } });
 el.addEventListener('pointerleave', () => K?.hover(null));
-el.addEventListener('wheel', (e) => { e.preventDefault(); if (follow?.keep && follow.k >= 1 && e.deltaY > 0 && focus >= 0 && cam.position.distanceTo(ctl.target) > 12) return back(); if (fly || follow || one || dress) return; aim(e); if (focus < 0 && e.deltaY < 0) { let [i, d] = hitB(); const now = performance.now(); if (now - wh.t > 4000) { wh.n = 0; wh.i = i; } wh.t = now; wh.n -= e.deltaMode ? e.deltaY * 33 : e.deltaY; if (i >= 0) wh.i = i; if (wh.i >= 0 && wh.n >= 290) i = wh.i; else if (!(i >= 0 && d < 26)) i = -1; if (i >= 0) { wh.n = 0; wh.i = -1; enter(i); } } else if (focus >= 0 && e.deltaY > 0 && cam.position.distanceTo(ctl.target) > 36 * Math.max(W / 20, D / 14, 1)) leave(); }, { passive: false });
+el.addEventListener('wheel', (e) => { e.preventDefault(); if (walker) return; if (follow?.keep && follow.k >= 1 && e.deltaY > 0 && focus >= 0 && cam.position.distanceTo(ctl.target) > 12) return back(); if (fly || follow || one || dress) return; aim(e); if (focus < 0 && e.deltaY < 0) { let [i, d] = hitB(); const now = performance.now(); if (now - wh.t > 4000) { wh.n = 0; wh.i = i; } wh.t = now; wh.n -= e.deltaMode ? e.deltaY * 33 : e.deltaY; if (i >= 0) wh.i = i; if (wh.i >= 0 && wh.n >= 290) i = wh.i; else if (!(i >= 0 && d < 26)) i = -1; if (i >= 0) { wh.n = 0; wh.i = -1; enter(i); } } else if (focus >= 0 && e.deltaY > 0 && cam.position.distanceTo(ctl.target) > 36 * Math.max(W / 20, D / 14, 1)) leave(); }, { passive: false });
 addEventListener('keydown', (e) => { if (!F && e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) back(); }); $('backBtn').onclick = () => leave(); $('sky').onchange = (e) => { S?.set(e.target.value); set({ weather: e.target.value }).catch(() => {}); e.target.blur(); }; $('time').onchange = (e) => { T?.set(e.target.value); set({ time: e.target.value }).catch(() => {}); e.target.blur(); };
-addEventListener('resize', size); let lean = 0; function size() { F?.ui && setTimeout(() => F?.ui?.size()); cam.aspect = innerWidth / innerHeight; frame0(); ren.setSize(innerWidth, innerHeight); comp?.setSize(innerWidth, innerHeight); wake(); }
+addEventListener('resize', size); let lean = 0, leanY = 0; function size() { F?.ui && setTimeout(() => F?.ui?.size()); cam.aspect = innerWidth / innerHeight; frame0(); ren.setSize(innerWidth, innerHeight); comp?.setSize(innerWidth, innerHeight); wake(); }
 
 // the picture centre is the free space between the panels
-function baseX() { if (innerWidth <= 1000) return 0; const [l, r] = edges(); return dress ? 74 : Math.round((r - l) / 2); }
-function shift(x) { const w = innerWidth, h = innerHeight; lean = x; cam.setViewOffset(w, h, Math.round(x), h > 600 ? 40 : 0, w, h); cam.updateProjectionMatrix(); }
-function frame0() { shift(baseX()); }
+function baseX() { if (dress || innerWidth <= 1000) return 0; const [l, r] = edges(); return Math.round((r - l) / 2); }
+const baseY = () => (dress ? Math.round((dress.low - 74) / 2) : innerHeight > 600 ? 40 : 0);
+function shift(x, y) { const w = innerWidth, h = innerHeight; lean = x; leanY = y; cam.setViewOffset(w, h, Math.round(x), Math.round(y), w, h); cam.updateProjectionMatrix(); }
+function frame0() { shift(baseX(), baseY()); }
 frame0();
 // ---------- labels
 function put(e, p, dy, show, sc = 1) { V.copy(p).project(cam); const on = show && V.z < 1 && Math.abs(V.x) < 1.1 && Math.abs(V.y) < 1.1; if (e.hidden === on) e.hidden = !on; return on ? [(V.x + 1) * innerWidth / 2, (1 - V.y) * innerHeight / 2 + dy] : null; }
@@ -200,25 +213,26 @@ function drawLabels() {
     if (!a.sz) { a.act.hidden = !want; const w = a.tag.offsetWidth, h = a.tag.offsetHeight; a.sz = [w, h, Math.max(a.pill.offsetWidth, a.flag.offsetWidth), a.pill.offsetHeight + (a.ck ? a.flag.offsetHeight + 5 : 0)]; a.act.hidden = !want || a.mini; }
     L.push({ a, x: q[0], y: q[1], y0: q[1], w: a.sz[0], h: a.sz[1], want, me });
   }
-  L.sort((p, q) => q.me - p.me || q.y - p.y); const done = [];     // nearest first; the others move up, and a bubble that has no room becomes a small icon
+  L.sort((p, q) => q.me - p.me || q.y - p.y); const done = walker ? walker.label(put) : [];     // nearest first; the others move up, and a bubble that has no room becomes a small icon
   const lift = (r, w, h) => { let y = r.y0; for (let n = 0; n < 14; n++) { const o = done.find((d) => Math.abs(d.x - r.x) < (d.w + w) / 2 + 4 && y > d.y - d.h - 3 && y - h < d.y + 3); if (!o) break; y = o.y - o.h - 4; } return y; };
   for (const r of L) { const a = r.a; let y = lift(r, r.w, r.h); if (r.want && !r.me) { const up = r.y0 - y, m = up > (a.mini ? 60 : 110) || y - r.h < 60; if (m !== a.mini) { a.mini = m; a.act.hidden = m; a.tag.classList.toggle('mini', m); } if (m) { r.w = a.sz[2]; r.h = a.sz[3]; y = lift(r, r.w, r.h); } } if (r.me) y = Math.max(y, r.h + (r.x - r.w / 2 < 660 ? 74 : 14)); r.y = y; done.push(r); a.tag.style.transform = `translate(${r.x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; }
+  O?.label(put, done);
 }
 
 // ---------- loop
 const clk = new THREE.Clock(); let fN = 0, fT = 0, fps = 0, slow = 0, frame = 0;
-const sim = (dt) => { if (dress) return; E?.update(dt); bld.lift?.update(dt); for (const r of E.run) if (r.a.ride) r.a.sync(); };
-state.skip = async (s, each) => { for (let dt = 1 / 30, n = 0; s > 0; s -= dt) { each?.(); if (++n % 200 === 0) await new Promise((r) => setTimeout(r)); else { await 0; await 0; await 0; } if (follow) followTick(dt); sim(dt); for (const a of people.values()) if (E.busy(a)) a.p.update(dt); } }; // tests: run the walk ahead without drawing
+const sim = (dt) => { if (dress) return; E?.update(dt); L?.tick(dt); walker?.update(dt); bld.lift?.update(dt); for (const b of B) for (const r of b.fl.roam || []) { const t = (performance.now() / 9000 + r.t * 7) % (Math.PI * 2); r.o.position.set(Math.sin(t) * 0.55, 0, Math.sin(t * 2) * 0.35); } for (const r of E.run) if (r.a.ride) r.a.sync(); };
+state.skip = async (s, each) => { for (let dt = 1 / 30, n = 0; s > 0; s -= dt) { each?.(); if (++n % 200 === 0) await new Promise((r) => setTimeout(r)); else { await 0; await 0; await 0; } if (follow) followTick(dt); sim(dt); for (const a of people.values()) if (E.busy(a) || E.away(a)) a.p.update(dt); } }; // tests: run the walk ahead without drawing
 // Light on the PC: draw only as often as the picture needs, and stop when nobody looks.
 //   light mode : 30 a second while the camera moves or somebody walks, 12 when calm, 0 after a rest time without the mouse, 0 when another window has the focus.
 //   pretty mode: 60 / 30 / 15, and it goes on slowly next to another window. Both modes: 0 when the tab is hidden. A new status draws one picture.
-let busyT = performance.now(), seenT = busyT, lastT = 0, due = 0, on = false, up = 0; const REST = { all: 20000, floor: 60000 };
+let busyT = performance.now(), seenT = busyT, lastT = 0, due = 0, on = false, up = 0; const REST = { all: 120000, floor: 180000 };      // long enough to watch the office live
 let small = false; const away = () => small || document.hidden; state.tube = (x) => F?.side?.news(x); state.small = (v) => { small = !!v; if (v) F?.side?.away(); if (!v) { seenT = performance.now(); wake(); } };      // small: the program says that its window is minimised
 const awake = () => !F && !away() && (document.hasFocus() || Q.has('awake')), eco = !Q.has('nolimit');
 function rate() {
   if (F) return away() ? 0 : 30;                                                   // the close view goes on without the mouse
   const now = performance.now(), hot = fly || (follow && follow.k < 1) || now - busyT < 1200, trip = (E.run.length > 0 || E.jobs.some((j) => j.state === 'wait')) && !(state.data?.demo && now - seenT > 120000), pics = cams.left && now - up < 60000; if (!eco) return 999; if (away()) return 0;
-  if (!awake()) return !lite && trip ? 24 : pics ? 8 : 0; if (hot) return lite ? 30 : 60; if (trip) return 30; if (now - seenT > (focus < 0 ? REST.all : REST.floor) * (lite ? 1 : 5)) return pics ? 8 : 0; return lite ? 12 : focus >= 0 || follow ? 30 : 15;
+  if (!awake()) return !lite && trip ? 24 : pics ? 8 : 0; if (hot) return lite ? 30 : 60; if (trip) return 30; if (now - seenT > (focus < 0 ? REST.all : REST.floor) * (lite ? 1 : 5)) return pics ? 8 : 0; if (E.play.length) return lite ? 24 : 30; return lite ? 12 : focus >= 0 || follow ? 30 : 15;
 }
 function next() { const r = rate(), el = $('rest'); if (el.hidden !== r > 0) el.hidden = r > 0; if (!r) { if (Q.has('stats')) el.textContent = `rest: hidden=${document.hidden} focus=${document.hasFocus()} calm=${((performance.now() - seenT) / 1000).toFixed(1)}s portraits=${cams.left}`; on = false; state.fps = 0; return; } const now = performance.now(); due = Math.max(due + 1000 / r, now - 1000 / r); const w = F ? due - now - 4 : 1000 / r - (now - lastT) - 5; if (w > 4) setTimeout(() => requestAnimationFrame(tick), w); else requestAnimationFrame(tick); }
 function wake() { if (on || !up || away()) return; on = woke = true; clk.getDelta(); requestAnimationFrame(tick); }          // one picture, then next() decides
@@ -230,15 +244,15 @@ function tick() {
   lastT = performance.now(); const raw = clk.getDelta(), dt = Math.min(raw, 0.15); wind.value += dt; frame++; const snap = woke; woke = false;
   if (F) { F.ui?.frame(dt); fN++; fT += raw; if (fT > 1) { state.fps = fN / fT; fN = fT = 0; } return next(); }
   if (fly) { fly.k += dt / fly.d; const k = ease(Math.min(1, fly.k)); cam.position.lerpVectors(fly.p0, fly.p, k); ctl.target.lerpVectors(fly.t0, fly.t, k); cam.lookAt(ctl.target); if (fly.k >= 1) { const d = fly.done; fly = null; ctl.enabled = true; d?.(); ctl.update(); } }
-  else { if (follow) followTick(dt); ctl.target.x = Math.max(-60, Math.min(60, ctl.target.x)); ctl.target.z = Math.max(-50, Math.min(50, ctl.target.z)); ctl.target.y = Math.max(-0.1, Math.min(tall + 6, ctl.target.y)); ctl.update(); if (cam.position.y < 0.5) cam.position.y = 0.5; }
+  else { if (walker) walker.camera(dt); else if (follow) followTick(dt); ctl.target.x = Math.max(-60, Math.min(60, ctl.target.x)); ctl.target.z = Math.max(-50, Math.min(50, ctl.target.z)); ctl.target.y = Math.max(-0.1, Math.min(tall + 6, ctl.target.y)); ctl.update(); if (cam.position.y < 0.5) cam.position.y = 0.5; }
   const near = cam.position.distanceTo(ctl.target) < 6 ? 0.1 : 0.4; if (cam.near !== near) { cam.near = near; cam.updateProjectionMatrix(); }
-  const want = follow?.keep && K?.lean() || baseX(); if (lean !== want) { const x = lean + (want - lean) * Math.min(1, dt * 6); shift(Math.abs(want - x) < 1 ? want : x); busyT = performance.now(); }      // room for the card next to the person
+  const want = (walker ? sel && !walker.plan : follow?.keep) && K?.lean() || baseX(), wy = baseY(); if (lean !== want || leanY !== wy) { const k = Math.min(1, dt * 6), x = lean + (want - lean) * k, y = leanY + (wy - leanY) * k; shift(Math.abs(want - x) < 1 ? want : x, Math.abs(wy - y) < 1 ? wy : y); busyT = performance.now(); }      // room for the card next to the person
   if (!Q.has('hold')) sim(dt); B.forEach((b, i) => { if (b.btn) b.btn.emissiveIntensity += ((E.calls[i] ? 3.2 : 0) - b.btn.emissiveIntensity) * 0.2; });
   { const b = B[Math.max(0, focus)]; V.copy(cam.position).sub(b.pos); const far = focus < 0; B.forEach((b, i) => { if (!far && i !== focus) return; b.sides.forEach((s, k) => { const low = V.dot(s.n) > (far ? [D / 2 - 0.5, W / 2 + 20, D / 2 - 0.5, W / 2 + 16][k] : k % 2 ? W / 2 - 0.5 : D / 2 - 0.5); if (s.low.visible !== low) { s.low.visible = low; s.full.visible = !low; ren.shadowMap.needsUpdate = true; } }); }); }
   mark1.visible = !dress && !!sel && sel.p.ready && vis(sel); if (mark1.visible) { mark1.position.copy(sel.ring.position); const k = 1 + 0.07 * Math.sin(clk.elapsedTime * 3.2); mark1.scale.set(k, 1, k); }
-  if (bld.car) bld.car.visible = focus < 0 || bld.lift.y <= B[focus].y + 0.3; let ai = 0; for (const a of people.values()) { const v = !dress && vis(a), busy = E.busy(a); a.p.root.visible = a.ring.visible = v; ai++; if (!v) continue; a.p.up = a.m.wait && !busy ? 1 : 0; if (snap && a.p.hw !== a.p.up) { a.p.hw = a.p.up; a.p.update(dt); } if (a.home.cup && !busy) a.cup.visible = a.p.hw < 0.15; if (focus >= 0 || busy) a.p.update(dt); else if ((frame + ai) % 4 === 0) a.p.update(dt * 4); }
+  if (bld.car) bld.car.visible = focus < 0 || bld.lift.y <= B[focus].y + 0.3; let ai = 0; for (const a of people.values()) { const v = !dress && vis(a), busy = E.busy(a), out = E.away(a); a.p.root.visible = a.ring.visible = v; ai++; if (!v) continue; a.p.up = a.m.wait && !busy && !out ? 1 : 0; if (snap && a.p.hw !== a.p.up) { a.p.hw = a.p.up; a.p.update(dt); } if (a.home.cup && !busy && !out) a.cup.visible = a.p.hw < 0.15; if (focus >= 0 || busy || out) a.p.update(dt); else if ((frame + ai) % 4 === 0) a.p.update(dt * 4); }
   S?.tick(dt, snap); dress?.tick(dt); if (!lite) world?.update(cam.position); shadowDue += dt; if (!lite && shadowDue > (focus >= 0 ? 0.03 : 0.12)) { shadowDue = 0; ren.shadowMap.needsUpdate = true; }
-  ren.info.autoReset = false; if (cams.left) cams.step(); ren.info.reset(); comp ? comp.render(dt) : ren.render(scene, cam); drawLabels(); K?.tick();
+  ren.info.autoReset = false; if (cams.left) cams.step(); ren.info.reset(); comp ? comp.render(dt) : ren.render(scene, cam); drawLabels(); K?.tick(); O?.tick();
   fN++; fT += raw; if (fT > 1) { fps = fN / fT; fN = fT = 0; state.fps = fps; if (Q.has('stats')) { $('stats').hidden = false; $('stats').textContent = `${fps.toFixed(0)} FPS  ${(ren.info.render.triangles / 1e6).toFixed(2)} M tris  ${ren.info.render.calls} calls\n${gpu.replace(/ANGLE \(|\)$/g, '').slice(0, 60)}\n${marks.join('  ')}`; }
     if (!lite && !document.hidden && !Q.has('fix')) { slow = document.hasFocus() && fps < Math.min(28, rate() * 0.65) ? slow + 1 : 0; if (slow > 4 && dpr > 0.7) { slow = 0; dpr = Math.max(0.7, dpr * 0.8); ren.setPixelRatio(dpr); comp.setPixelRatio(dpr); size(); } } }
   next();
@@ -265,9 +279,11 @@ async function start() {
   mark('rooms'); T = daytime({ ren, scene, sun, dir: SD, fill, bloom, bld, rooms: () => B.map((b) => b.inside), crew, world, screens: () => Object.values(SCR), size: [iw, Hh], light: (o) => S?.base(o), changed: () => { fitShadow(); wake(); }, mode: ['day', 'night'].includes(cfg.settings.time) ? cfg.settings.time : 'auto' }); $('time').value = T.mode;
   S = weather({ scene, sun, fill, ren, cam, ctl, lite, view: () => focus, mode: cfg.settings.weather, near: one ? 60 : 95, flash: !matchMedia('(prefers-reduced-motion:reduce)').matches, size: { min: [AT.x - W / 2 - 0.4, -1, AT.z - D / 2 - 0.4], max: [AT.x + W / 2 + (one ? 0 : 2.7) + 0.4, tall + 0.4, AT.z + D / 2 + 0.4], floor: (i) => B[i].pos.y, fh: FH } }); $('sky').value = S.mode;
   E = engine({ B, lift: bld.lift, changed: () => rows() });
+  L = state.life = life({ E, B, people, held: (a) => sel === a, on: () => cfg.settings.life !== false });
   cams = studio(ren, scene); H = hud({ people, byId, select, watch, back, sel: () => sel, following: (a) => follow?.a === a, floorName: (f) => (one ? mapName(map) : B[f].label) }); state.H = H;
-  K = state.K = cards({ B, byId, people, H, cam, labels, crew, at: AT, map: () => map, data: () => state.data, focus: () => focus, dress: () => dress, sel: () => sel, look: (i) => faceOf.get(i), chat: (id) => M.chat(id), focusOn: (id) => openLook(id), wake: () => api.touch(), overview: (i) => { stop(); if (fly) fly = null; if (focus !== i) show(i); else hint(); go(...inP(i), 1.1); },
+  K = state.K = cards({ O: () => O, B, byId, people, H, cam, labels, crew, at: AT, map: () => map, data: () => state.data, focus: () => focus, dress: () => dress, sel: () => sel, look: (i) => faceOf.get(i), chat: (id) => M.chat(id), focusOn: (id) => openLook(id), wake: () => api.touch(), overview: (i) => { if (walker) walkOn(false); stop(); if (fly) fly = null; if (focus !== i) show(i); else hint(); go(...inP(i), 1.1); },
     refresh: async (was, again) => { const s = sel?.m.id, w = follow?.keep && follow, f = w && w.a.m.id; if (again) await poll(); apply(state.data, false, was || new Map()); const a = byId.get(s); if (a && sel !== a) { sel = a; H.pick(); } const b = byId.get(f); if (b && follow?.a !== b) { watch(b, true); Object.assign(follow, w, { a: b }); } } });
+  O = state.O = owners({ B, people, byId, H, at: AT, map: () => map, data: () => state.data, focus: () => focus, dress: () => dress, labels, open: (f, id) => (walker || !K.placing) && K.station(f, id) });
   M = state.M = menu({ byId, H, select, sel: () => sel, data: () => state.data, settings: (tab) => openSet(tab), touch: () => api.touch(),
     move: (fn) => { const at = focus >= 0 && !follow && !sel && !dress && !fly && cam.position.distanceTo(inP(focus)[0]) < 0.6; fn(); if (at) go(...inP(focus), 0.5); } });      // the open floor moves out from under the panel, unless the user turned the view
   prog(t('l3'), 90); apply(d); H.open('team'); $('live').textContent = t('live', d.stamp); show(-1); await Promise.all([...people.values()].map((a) => a.p.loading)); mark('people'); show(-1);
@@ -303,7 +319,10 @@ function lookKeys(e) {                               // Esc leaves, F11 is the f
 }
 
 // ---------- settings and decorating load only when they are opened
-const api = { get menu() { return M; }, state, B, cam, ctl, el, scene, ren, lite, ray, aim, wake, rows, hint, touch: () => { busyT = seenT = performance.now(); wake(); }, get map() { return map; }, get focus() { return focus; }, get one() { return one; }, get people() { return people; }, look: (i) => faceOf.get(i), face: (i) => H?.face(i), nameOf: (ty) => (CAT[ty] ? pick(CAT[ty].n) : ty), select, enter: (i) => { show(i); go(...inP(i), 0.8); }, wall: (i, w) => { const m = B[i].wall, e = m.emissive.clone(), { emissiveIntensity, envMap, envMapIntensity } = m, r = m.envMapRotation.clone(); m.copy(wallMat(w, true)); m.emissive.copy(e); m.envMapRotation.copy(r); Object.assign(m, { emissiveIntensity, envMap, envMapIntensity }); m.needsUpdate = true; }, shadow: () => { ren.shadowMap.needsUpdate = true; }, areas, apply: (all) => apply(state.data, all), poll, crews: () => crews(state.data), dress: (o) => { dress = o; document.body.classList.toggle('editing', !!o); hint(); areas(); ren.shadowMap.needsUpdate = true; wake(); if (!o && focus >= 0) go(...inP(focus), 0.8); }, stop: () => { stop(); unsel(); }, get cards() { return K; } };
-state.api = api; const openSet = async (tab) => { const { settings } = await import('./settings.js'); return settings(api, tab); }, openEd = async (i) => { const { editor } = await import('./editor.js'); return editor(api, i ?? (focus >= 0 ? focus : B.length - 1)); }; api.decorate = openEd;
+const api = { get menu() { return M; }, state, B, cam, ctl, el, scene, ren, lite, ray, aim, wake, rows, hint, touch: () => { busyT = seenT = performance.now(); wake(); }, get map() { return map; }, get focus() { return focus; }, get one() { return one; }, get people() { return people; }, look: (i) => faceOf.get(i), face: (i) => H?.face(i), nameOf: (ty) => (CAT[ty] ? pick(CAT[ty].n) : ty), select, enter: (i) => { show(i); go(...inP(i), 0.8); }, wall: (i, w) => { const m = B[i].wall, e = m.emissive.clone(), { emissiveIntensity, envMap, envMapIntensity } = m, r = m.envMapRotation.clone(); m.copy(wallMat(w, true)); m.emissive.copy(e); m.envMapRotation.copy(r); Object.assign(m, { emissiveIntensity, envMap, envMapIntensity }); m.needsUpdate = true; }, shadow: () => { ren.shadowMap.needsUpdate = true; }, areas, apply: (all) => apply(state.data, all), poll, crews: () => crews(state.data), show, crew, idle: () => !F && !dress && !fly && !walker?.moving && !document.querySelector('dialog[open]') && !!state.data, agent: async (on) => { const x = await import('./agentmap.js'); on ? x.startAgent(api) : x.stopAgent(); }, walk: (v, at) => walkOn(v, at), dress: (o) => { if (o) E.calm(); dress = o; document.body.classList.toggle('editing', !!o); hint(); areas(); ren.shadowMap.needsUpdate = true; wake(); if (!o && focus >= 0) go(...inP(focus), 0.8); }, stop: () => { stop(); unsel(); }, get cards() { return K; }, reframe: () => { const p = inP.last; if (dress && focus >= 0 && p && cam.position.distanceTo(p) < 0.6) go(...inP(focus), 0.45); } };
+state.api = api; const openSet = async (tab) => { const { settings } = await import('./settings.js'); return settings(api, tab); }, openEd = async (i) => { if (walker) walkOn(false); const { editor } = await import('./editor.js'); return editor(api, i ?? (focus >= 0 ? focus : B.length - 1)); }; api.decorate = openEd;
+const wb = $('walkBtn'); wb.onclick = () => { wb.blur(); walkOn(!walker).catch((e) => { console.error(e); walkOn(false); }); }; addEventListener('pagehide', () => { if (walker) sessionStorage.setItem('walk', JSON.stringify(walker.at)); });
 $('setBtn').onclick = () => openSet(); $('decBtn').onclick = () => (dress ? dress.close() : openEd()); $('srcSet').onclick = () => openSet('data'); $('srcRetry').onclick = () => { notice.k = ''; poll(); }; $('srcPick').onclick = async () => { const { chooseDb } = await import('./settings.js'); if (await chooseDb()) location.reload(); }; $('srcHide').onclick = () => { $('srcBox').hidden = true; };
-function after() { let x = null; try { x = JSON.parse(sessionStorage.getItem('back') || 'null'); sessionStorage.removeItem('back'); } catch { /* storage is off */ } if (x?.edit !== undefined && B[x.edit]) openEd(x.edit); else if (x?.tab) openSet(x.tab); }
+function after() { let x = null; try { x = JSON.parse(sessionStorage.getItem('back') || 'null'); sessionStorage.removeItem('back'); } catch { /* storage is off */ } if (cfg.settings.agentMaps === true) api.agent(true);
+  let w = null; try { w = JSON.parse(sessionStorage.getItem('walk') || 'null'); sessionStorage.removeItem('walk'); } catch { /* storage is off */ } if (w && !x) walkOn(true, w).catch(console.error);      // a map change loads the page again: go on at the same place
+  if (x?.edit !== undefined && B[x.edit]) openEd(x.edit); else if (x?.tab) openSet(x.tab); }

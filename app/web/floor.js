@@ -27,11 +27,12 @@ const seatsOf = (i) => CAT[i.t]?.seats || [];
 
 // puts pieces into two groups: g (always) and fine (small things, only drawn when the floor is open). Returns the moving chairs.
 export async function compose(items, all, g, fine, cloth) {
-  const B = [new Batch(), new Batch()], models = new Map(), sets = new Map(), chairs = [], add = (key, q) => { if (!models.has(key)) models.set(key, { ...q, l: [] }); return models.get(key).l; };
+  const B = [new Batch(), new Batch()], models = new Map(), sets = new Map(), chairs = [], roam = [], add = (key, q) => { if (!models.has(key)) models.set(key, { ...q, l: [] }); return models.get(key).l; };
   for (const i of items) {
-    const c = CAT[i.t], y = FY + baseY(i, all), a = (i.r || 0) * RAD, b = B[c?.fine ? 1 : 0];
+    const c = CAT[i.t], y = FY + baseY(i, all), a = (i.r || 0) * RAD, b = c?.roam && !window.office?.light ? new Batch() : B[c?.fine ? 1 : 0];      // a roaming piece is its own mesh, so it can move
     if (!c) { b.at(i.x, FY, i.z, a, () => b.add(box(0.6, 0.6, 0.6), C(0xd58cc0, 0.7, 0, { transparent: true, opacity: 0.45 }), 0, 0.3, 0)); continue; }   // a pack that is not installed
     if (c.build) b.at(i.x, y, i.z, a, () => c.build(b, colour(c, i), vary(i), i.w || c.s[0], i.d || c.s[2]));
+    if (b !== B[0] && b !== B[1]) { const o = new THREE.Group(); b.build(o); g.add(o); roam.push({ o, x: i.x, z: i.z, t: vary(i) }); continue; }
     if (c.dress) { let s = vary(i) + 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; b.at(i.x, y, i.z, a, () => c.dress(b, r)); }
     if (c.m) { const [id, f, t = 0, k = 1, up = 0] = c.m, l = add(id + (c.fine ? '!' : ''), { id, f, fine: c.fine }), T = mtx(i.x, y, i.z, a); if (c.row) { const w = (i.w || c.s[0]) - 0.3, n = Math.max(1, Math.round(w / c.row)); for (let q = 0; q < n; q++) l.push(T.clone().multiply(mtx(n > 1 ? -w / 2 + (w * q) / (n - 1) : 0, up, 0, t * RAD + q * 2.1, 0, 0, k * (0.9 + (q % 3) * 0.1)))); } else l.push(T.multiply(mtx(0, up, 0, t * RAD, 0, 0, k))); }
     seatsOf(i).forEach((s, q) => { if (!s.chair) return; const [x, z] = place(i, s.x, s.z), col = i.t.startsWith('chair') ? colour(c, i) : s.chair === 'wooden' ? (c.pal ? colour(c, i) : 0xc79a6b) : cloth, key = s.chair + col, o = { x, z, ry: a + s.ry * RAD, key: `${i.id}:${q}` }; if (!sets.has(key)) sets.set(key, { type: s.chair, col, l: [] }); o.set = sets.get(key); o.n = o.set.l.push(o) - 1; chairs.push(o); });
@@ -39,7 +40,7 @@ export async function compose(items, all, g, fine, cloth) {
   B[0].build(g); B[1].build(fine);
   for (const s of sets.values()) s.im = chairParts(s.type, s.col).map((p) => { const im = new THREE.InstancedMesh(p.geometry, p.material, s.l.length); im.castShadow = im.receiveShadow = true; s.l.forEach((c, k) => im.setMatrixAt(k, mtx(c.x, FY, c.z, c.ry))); im.computeBoundingSphere(); im.boundingSphere.radius += 0.6; g.add(im); return im; });
   await Promise.all([...models.values()].map(async (m) => { try { scatter(await parts(m.id, m.f), m.l, m.fine ? fine : g); } catch (e) { console.warn('model', m.id, e.message); } }));
-  return chairs;
+  chairs.roam = roam; return chairs;
 }
 export function surfaces(fl, g) {                    // the floor itself and the room areas on it
   const b = new Batch(); b.add(box(W - 0.38, 0.02, D - 0.38), floorMat(fl.ground), 0, FY - 0.01, 0);
@@ -52,7 +53,7 @@ export class Floor {
   async build() {                                    // everything in few big meshes: this is the normal state
     const d = this.data; await Promise.all(d.items.map((i) => CAT[i.t] && sizeOf(i.t))); const st = new THREE.Group(), fine = new THREE.Group(), list = await compose(d.items, d.items, st, fine, d.cloth);
     fine.visible = this.fine.visible; free(this.st); free(this.fine); free(this.sf); this.st = st; this.fine = fine; this.sf = new THREE.Group(); surfaces(d, this.sf); this.g.add(this.sf, st, fine);
-    const by = new Map(list.map((c) => [c.key, c])); this.chairs = { set: (k, roll = 0, turn = 0) => { const c = by.get(k); if (!c) return; const m = mtx(c.x - Math.sin(c.ry) * roll, FY, c.z - Math.cos(c.ry) * roll, c.ry + turn); for (const im of c.set.im) { im.setMatrixAt(c.n, m); im.instanceMatrix.needsUpdate = true; } } };
+    this.roam = list.roam; const by = new Map(list.map((c) => [c.key, c])); this.chairs = { set: (k, roll = 0, turn = 0) => { const c = by.get(k); if (!c) return; const m = mtx(c.x - Math.sin(c.ry) * roll, FY, c.z - Math.cos(c.ry) * roll, c.ry + turn); for (const im of c.set.im) { im.setMatrixAt(c.n, m); im.instanceMatrix.needsUpdate = true; } } };
     this.plan();
   }
   plan() {                                           // seats and ways

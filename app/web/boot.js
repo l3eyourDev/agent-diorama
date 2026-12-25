@@ -8,13 +8,17 @@ let gpu = ''; try { const g = document.createElement('canvas').getContext('webgl
 const soft = Q.has('list') || !gpu || /swiftshader|llvmpipe|softpipe|basic render|software/i.test(gpu);
 try { await loadCfg(); } catch (e) { console.error('config', e); }
 page(); fit(); const light = !(Q.has('full') || (cfg.settings.mode === 'pretty' && !Q.has('lite'))); window.office = { light, gpu };
+const vb = $('viewBtn'), vm = $('viewMenu');
+vb.onclick = (e) => { e.stopPropagation(); const on = vm.hidden; vm.hidden = !on; vb.setAttribute('aria-expanded', String(on)); if (!on) return; const r = vb.getBoundingClientRect(); vm.style.top = Math.round(r.bottom + 8) + 'px'; vm.style.right = Math.round(innerWidth - r.right) + 'px'; };
+addEventListener('click', (e) => { if (vb.contains(e.target) || vm.contains(e.target)) return; vm.hidden = true; vb.setAttribute('aria-expanded', 'false'); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !vm.hidden) { vm.hidden = true; vb.setAttribute('aria-expanded', 'false'); e.stopPropagation(); } });
 document.body.classList.toggle('light', light || soft); const b = $('mode'); b.textContent = t(light ? 'light' : 'pretty');
 b.onclick = async () => { await set({ mode: light ? 'pretty' : 'light' }).catch(() => {}); location.href = '/'; };
 if (soft) list(); else import('./main.js');
 
 function list() {
-  document.body.classList.add('plain'); $('spend').disabled = true; const el = (n, x, k) => { const e = document.createElement(n); if (x) e.textContent = x; if (k) e.className = k; return e; }; let timer = 0;
-  $('plain').hidden = false; $('load').remove(); for (const i of ['mode', 'time', 'sky', 'decBtn']) $(i).hidden = true;
+  document.body.classList.add('plain'); $('live').before($('spend')); $('spend').disabled = true; const el = (n, x, k) => { const e = document.createElement(n); if (x) e.textContent = x; if (k) e.className = k; return e; }; let timer = 0;
+  $('plain').hidden = false; $('load').remove(); for (const i of ['view', 'decBtn', 'walkBtn']) $(i).hidden = true;
   $('setBtn').onclick = async () => { const { settings } = await import('./settings.js'); settings(null, 'data'); };
   async function poll() {                            // no work while the window is hidden
     clearTimeout(timer); if (document.hidden) return;

@@ -55,10 +55,24 @@ function studioFloor(id) {
   R.a('rug', -2.6, 2.5, 0, { w: 3.4, d: 2.2, c: 1 }).a('sofa', -2.6, 3.75, 180).a('table-coffee', -2.6, 2.5).a('tv', -2.6, 0.5, 0, { c: 0 }).a('pillows', -2.6, 3.75, 180).a('lounge', -0.3, 2.9, -110).a('lamp-floor', -4.9, 3.9).a('encyclopedia', -2.6, 2.5);
   return R.a('plant-tree', -5, -4).a('plant-leaf', 1.6, 4).a('spot-look', 0.7, -0.6, 200).a('spot-phone', 0.6, -2.6, 20).f;
 }
+// every AI work station on one floor, a zone per kind of work, and desks for the people in front
+const AI_ROWS = [
+  ['r.aiIt', 0x5a6980, ['server-rack', 'net-cabinet', 'monitor-wall', 'dev-station', 'test-bench', 'security-console', 'data-vault', 'repair-bench', 'printer']],
+  ['r.aiPlan', 0x66826f, ['writer-desk', 'story-board', 'kanban', 'plan-calendar', 'chart-screen', 'research-desk', 'recorder', 'translate-booth', 'wardrobe']],
+  ['r.aiMedia', 0x8d80a6, ['edit-suite', 'clip-station', 'camera-set', 'green-screen', 'light-kit', 'podcast-desk', 'render-box', 'draw-tablet', 'mood-board']],
+  ['r.aiServe', 0xb98468, ['helpdesk', 'post-station', 'mail-slots', 'account-desk', 'hr-desk', 'mock-wall', 'printer-3d', 'microwave', 'treadmill']],
+];
+function aiFloor(id, n) {
+  const R = new Room(id, { cloth: CLOTH[1], wall: { mat: 'white_plaster_02', color: 0xf1f1ee }, ground: { mat: 'laminate_floor_02', color: 0xc9a578 } });
+  AI_ROWS.forEach(([name, col, l], k) => { const z = -8.5 + k * 3.7; R.room(t(name), 0, z + 0.35, 31.4, 3.3, 'dirty_carpet', col); l.forEach((ty, i) => R.a(ty, -13.6 + i * 3.4, z)); });
+  const seats = even(Math.max(4, Math.min(20, n - 1))); R.desks(-2, 7.6, seats, 10, 0).a('desk-lead', 11, 7.3, 0, { c: 1 });
+  return R.a('plant-tree', -15.2, 9).a('plant-tree', 15.2, 9).a('water', -13.6, 9.3, 180).a('spot-drink', -13.6, 8.3, 0).a('spot-talk', 8, 8.4, 0).a('spot-look', -10.5, 7.4, 90).f;
+}
 const wall = (mat, color) => ({ mat, color });
 export const BASES = {
   tower: { n: ['ตึกออฟฟิศ', 'Office tower'], d: ['หลายชั้น ชั้นละทีม มีลิฟต์', 'One floor per team, with a lift'], make: (n) => ({ scene: 'park', shell: { w: 20, d: 14, style: 'office', wall: wall('white_plaster_02', 0xe4e0d8), trim: 0x9a7350, sign: '', roof: 'garden' }, floors: n.map((m, k) => towerFloor('f' + (k + 1), k, m)) }), floors: (s) => Math.max(2, Math.min(8, s)) },
   open: { n: ['ออฟฟิศเปิดโล่งชั้นเดียว', 'One-floor open office'], d: ['ทุกคนอยู่ห้องใหญ่ห้องเดียว ผนังอิฐ', 'Everybody in one big room, brick walls'], make: (n) => ({ scene: 'lawn', shell: { w: 28, d: 18, style: 'brick', wall: wall('red_brick_03', 0xa86a52), trim: 0x3a3f45, sign: '', roof: 'none' }, floors: [openFloor('f1', n[0])] }) },
   cafe: { n: ['คาเฟ่', 'Cafe'], d: ['นั่งทำงานในร้านกาแฟ', 'Work from a coffee shop'], make: () => ({ scene: 'lawn', shell: { w: 16, d: 11, style: 'cafe', wall: wall('oak_veneer_01', 0x6d5140), trim: 0x2f4a43, sign: '', roof: 'none' }, floors: [cafeFloor('f1')] }) },
+  aioffice: { n: ['ออฟฟิศ AI', 'AI office'], d: ['ของใช้งาน AI ครบ 32 ชิ้น แยกตามประเภทงาน', 'All 32 AI work stations, one zone per kind of work'], make: (n) => ({ scene: 'lawn', shell: { w: 32, d: 20, style: 'office', wall: wall('white_plaster_02', 0xe4e0d8), trim: 0x3a3f45, sign: '', roof: 'none' }, floors: [aiFloor('f1', n[0])] }) },
   studio: { n: ['โฮมสตูดิโอ', 'Home studio'], d: ['ห้องเล็กแบบบ้าน เหมาะกับไม่กี่คน', 'A small home, good for a few agents'], make: () => ({ scene: 'lawn', shell: { w: 11, d: 9, style: 'home', wall: wall('weathered_plank_siding', 0xcfd6d8), trim: 0xf4f2ec, sign: '', roof: 'none' }, floors: [studioFloor('f1')] }) },
 };

@@ -7,6 +7,7 @@ import { floorOf, seatNames, str } from './maps.js';
 import { CAT } from './cat.js';
 import { rectOf } from './floor.js';
 import { warm, trim } from './people.js';
+import { ownerOf, ownerKey, stateOf, stateName } from './owners.js';
 
 const ICON = {
   focus: 'M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6',
@@ -28,7 +29,7 @@ export function cards(X) {                           // X: what main.js lends (s
   const save = (a, b) => { const p = JSON.parse(a), q = JSON.parse(b), l = []; if (JSON.stringify(p.people) !== JSON.stringify(q.people)) l.push(setPeople); if (JSON.stringify(p.places) !== JSON.stringify(q.places)) l.push(() => setPlaces()); return (chain = chain.catch(() => {}).then(async () => { for (const f of l) await f(); })); };
   const names = (s) => JSON.stringify(Object.entries(JSON.parse(s).people).map(([k, p]) => [k, p.name, p.vis]));
   // draws the new state; hidden people and names come with the next answer of the data part
-  async function show(a, b, was) { await X.refresh(was, names(a) !== names(b)); clearTimeout(late); late = setTimeout(() => trim(new Set([...people.values()].map((p) => p.look)).add(soon)), 1500); redraw(); }
+  async function show(a, b, was) { await X.refresh(was, names(a) !== names(b)); clearTimeout(late); late = setTimeout(() => trim(new Set([...people.values()].map((p) => p.look)).add(soon).add(cfg.settings.me?.look)), 1500); redraw(); }
   async function change(text, fn, was) {
     const a = snap(); fn(); const b = snap(); if (a === b) return redraw(); undo.push(a); if (undo.length > MAXU) undo.shift(); const quick = names(a) === names(b); if (quick) await show(a, b, was);
     try { await save(a, b); } catch (e) { undo.splice(undo.lastIndexOf(a), 1); load(a); await show(b, a); return fail(e); }
@@ -75,13 +76,13 @@ export function cards(X) {                           // X: what main.js lends (s
   function done() { placing = ''; over = null; tip.hidden = true; bars(); X.wake(); }
 
   // ---------- the card
-  const kind = () => (cur ? (cur.key ? 'spot' : 'person') : '');
+  const kind = () => (cur ? (cur.item ? 'station' : cur.key ? 'spot' : 'person') : '');
   function close() { if (!cur) return; cur = null; part = ''; held = false; box.hidden = true; box.replaceChildren(); X.wake(); }
   const head = (face, title, sub, dot) => h('div', { class: 'hd' }, face, h('div', { class: 't' }, h('h3', { text: title }), h('p', {}, dot && h('i', { class: 'd ' + dot }), sub)), undoB(), btn('×', close, 'x', { 'aria-label': t('close'), title: t('close') }));
   const undoB = () => { const b = btn('', back, 'x', { 'aria-label': t('cUndo'), title: t('cUndo') + ' (Ctrl+Z)', disabled: !undo.length }); b.append(icon('undo')); return b; };
   const act = (k, label, on, sel) => { const b = btn('', on, sel ? 'on' : '', { 'data-a': k, 'aria-expanded': String(!!sel) }); b.append(icon(k), h('span', { text: label })); return b; };
   const fname = (f) => (many() ? `${f + 1} · ${B[f].label}` : B[f].label), DOT = { working: 'work', idle: 'idle', paused: 'pause' };
-  function redraw() { if (placing) bars(); if (!cur) return; const y = box.querySelector('.sc')?.scrollTop || 0; cur.key ? drawSpot() : drawPerson(); const s = box.querySelector('.sc'); if (s) s.scrollTop = y; X.wake(); }
+  function redraw() { if (placing) bars(); if (!cur) return; const y = box.querySelector('.sc')?.scrollTop || 0; cur.item ? drawStation() : cur.key ? drawSpot() : drawPerson(); const s = box.querySelector('.sc'); if (s) s.scrollTop = y; X.wake(); }
   function drawPerson() {
     const a = byId.get(cur.id); if (!a) return close(); const go = (k) => () => { part = part === k ? '' : k; redraw(); if (part === 'name') box.querySelector('input')?.focus(); }, one = { look: looksP, floor: floorP, name: nameP, hide: hideP }[part];
     box.setAttribute('aria-label', a.m.short); box.className = 'glass ui ' + (part || 'small'); box.replaceChildren(head(H.face(cur.id, 'mid'), a.m.short, `${t(a.st)} · ${fname(a.f)}`, DOT[a.st]), h('div', { class: 'acts' }, act('focus', t('cFocus'), () => X.focusOn(cur.id)), act('chat', t('m.chat'), () => X.chat(cur.id)), act('look', t('cLook'), go('look'), part === 'look'), act('seat', t('cSeat'), () => place(cur.id)), many() && act('floor', t('cFloor'), go('floor'), part === 'floor'), act('name', t('cName'), go('name'), part === 'name'), act('hide', t('cHide'), go('hide'), part === 'hide')), one ? one(a) : ''); box.hidden = false;
@@ -112,19 +113,33 @@ export function cards(X) {                           // X: what main.js lends (s
       h('div', { class: 'sc faces' }, ...L.map((a) => { const b = btn('', () => { if (a !== o || !manual(a.m.id, f)) { close(); assign(a.m.id, f, key); } }, a === o ? 'on' : '', { title: many() ? `${a.m.short} · ${fname(a.f)}` : a.m.short, 'data-p': a.m.id }); b.append(H.face(a.m.id, 'mid'), h('span', { text: a.m.short })); return b; })), o && manual(o.m.id, f) ? h('div', { class: 'rw' }, btn(t('cAutoSeat'), () => { close(); auto(o.m.id); })) : ''); box.hidden = false;
   }
 
+  // ---------- a station: what it is for, who looks after it, what that agent does now
+  const piece = () => map().floors[cur.f]?.items.find((i) => i.id === cur.item), okey = () => ownerKey(map().floors[cur.f].id, cur.item);
+  const sigOf = (i) => { const o = ownerOf(i.t, okey(), X.data().agents), m = o.id && X.data().agents.find((a) => a.id === o.id); return { o, m, k: m ? [m.id, o.how, m.short, stateOf(m), m.now?.text].join() : 'none' }; };
+  function setOwner(id, text) { const k = okey(); fix(); return change(text, () => { const P = places(); P.owners = { ...P.owners }; if (id === null) delete P.owners[k]; else P.owners[k] = id; }); }
+  function drawStation() {
+    const i = piece(); if (!i) return close(); const c = CAT[i.t], name = pick(c.n), { o, m, k } = sigOf(i); seen = k; box.setAttribute('aria-label', name); box.className = 'glass ui stationc';
+    const work = m && stateOf(m) === 'work' ? (m.private ? t('secret') : m.now?.text || (X.data().text === false ? '' : t('started'))) : '', auto = ownerOf(i.t, okey(), X.data().agents, { owners: {} }).id;
+    box.replaceChildren(head(m ? H.face(m.id, 'mid') : h('span', { class: 'pic mid', text: '+' }), name, m ? `${m.short} · ${stateName(m)}` : t('stNone'), m && (DOT[m.status] || 'idle')),
+      h('p', { class: 'job', text: pick(c.job) }), o.how === 'auto' ? h('p', { class: 'help', text: t('stAuto') }) : '', work ? h('p', { class: 'now', text: work }) : '',
+      m ? h('div', { class: 'acts' }, act('chat', t('m.chat'), () => X.chat(m.id))) : '', h('p', { class: 'help', text: t('stWho') }),
+      h('div', { class: 'sc faces' }, ...X.data().agents.map((a) => { const b = btn('', () => { if (a.id !== o.id || o.how !== 'set') setOwner(a.id, t('dOwner', a.short, name)); }, a.id === o.id ? 'on' : '', { title: a.title ? `${a.short} · ${a.title}` : a.short, 'data-p': a.id }); b.append(H.face(a.id, 'mid'), h('span', { text: a.short })); return b; })),
+      h('div', { class: 'rw' }, m && btn(t('stClear'), () => setOwner('', t('dOwnerOff', name)), '', { 'data-a': 'clear' }), o.how !== 'auto' && auto && places().owners?.[okey()] !== undefined && btn(t('stSuggest'), () => setOwner(null, t('dOwnerAuto', name)), '', { 'data-a': 'suggest' }))); box.hidden = false;
+  }
+
   // ---------- place on the screen: next to the person or the spot, inside the free part of the picture
   function room() { const [x0, r] = edges(), x1 = innerWidth - (r > 12 ? r + 8 : r); return x1 - x0 < 352 ? [10, innerWidth - 10] : [x0, x1]; }
   // the card does not move while the mouse is really used on it
   let held = false, mx = 0, my = 0; box.addEventListener('pointermove', (e) => { if (mx && Math.hypot(e.screenX - mx, e.screenY - my) > 1) held = true; mx = e.screenX; my = e.screenY; }); box.addEventListener('pointerleave', () => { held = false; mx = 0; });
   // how far the picture moves to the left, so the person is not under the card
-  const lean = () => { if (!cur || cur.key) return 0; const [x0, x1] = room(); return Math.round(innerWidth / 2 - x0 - 130 - Math.max(0, (x1 - x0 - 652) / 2)); };
+  const lean = () => { if (!cur || cur.key || cur.item) return 0; const [x0, x1] = room(); return Math.round(innerWidth / 2 - x0 - 130 - Math.max(0, (x1 - x0 - 652) / 2)); };
   const scr = (p) => { p.project(cam); return p.z < 1 ? [(p.x + 1) * innerWidth / 2, (1 - p.y) * innerHeight / 2] : null; };
   function tick() {
     if (X.dress()) { if (cur) close(); if (placing) done(); } if (placing && (!byId.has(placing) || +bar.dataset.f !== X.focus())) bars(); if (over && !seats(X.focus()).includes(over)) hover(null); rings();
     if (over && !tip.hidden) { const p = scr(at(over, X.focus()).setY(B[X.focus()].y + 1)); if (p) tip.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; }
-    if (!cur) return; const [x0, x1] = room(); let q, gap = 60; if (cur.key) { const s = X.focus() === cur.f && seats(cur.f).find((x) => x.key === cur.key); if (!s) return close(); q = at(s, cur.f); q.y += 0.6; } else { const a = byId.get(cur.id); if (!a || X.sel() !== a) return close(); q = a.p.root.getWorldPosition(V); q.y += a.seated ? 1.1 : 1.4; gap = Math.min(170, Math.max(46, 330 / Math.max(1, q.distanceTo(cam.position)))); if (a.ck && a.sz) gap = Math.max(gap, a.sz[2] / 2 + 14); }
+    if (!cur) return; const [x0, x1] = room(); let q, gap = 60; if (cur.item) { const i = X.focus() === cur.f && piece(); if (!i) return close(); const r = rectOf(i); q = V.set(X.at.x + i.x, B[cur.f].y + r.h * 0.8, X.at.z + i.z); gap = 90; } else if (cur.key) { const s = X.focus() === cur.f && seats(cur.f).find((x) => x.key === cur.key); if (!s) return close(); q = at(s, cur.f); q.y += 0.6; } else { const a = byId.get(cur.id); if (!a || X.sel() !== a) return close(); q = a.p.root.getWorldPosition(V); q.y += a.seated ? 1.1 : 1.4; gap = Math.min(170, Math.max(46, 330 / Math.max(1, q.distanceTo(cam.position)))); if (a.ck && a.sz) gap = Math.max(gap, a.sz[2] / 2 + 14); }
     const p = scr(q); if (!p) return; const w = box.offsetWidth, hh = box.offsetHeight;
-    const y0 = 122, y1 = innerHeight - 132, best = p[0] + gap + w <= x1 ? p[0] + gap : p[0] - gap - w >= x0 ? p[0] - gap - w : p[0] - x0 > x1 - p[0] ? x0 : x1 - w, x = Math.max(x0, Math.min(x1 - w, best)), y = Math.max(Math.min(y0, innerHeight - hh - 10), Math.min(y1 - Math.max(hh, cur.key ? 0 : 530), p[1] - 60));
+    const y0 = 122, y1 = innerHeight - 132, best = p[0] + gap + w <= x1 ? p[0] + gap : p[0] - gap - w >= x0 ? p[0] - gap - w : p[0] - x0 > x1 - p[0] ? x0 : x1 - w, x = Math.max(x0, Math.min(x1 - w, best)), y = Math.max(Math.min(y0, innerHeight - hh - 10), Math.min(y1 - Math.max(hh, cur.key || cur.item ? 420 : 530), p[1] - 60));
     if (Math.hypot(x - pos[0], y - pos[1]) > 2 && (!held || pos[1] + hh > innerHeight - 8 || pos[0] === 0)) { pos = [x, y]; box.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`; }
   }
   addEventListener('resize', () => { pos = [0, 0]; });
@@ -143,12 +158,13 @@ export function cards(X) {                           // X: what main.js lends (s
   function click(ray, a) {
     const f = X.focus(); if (f < 0) return false; let s = a ? null : hit(ray);
     if (placing) { if (a) s = seats(f).find((q) => q.key === a.home?.key && a.f === f); if (s) assign(placing, f, s.key); return true; }
-    if (a) return false; if (s) { cur = { f, key: s.key }; part = ''; pos = [0, 0]; hover(null); drawSpot(); X.wake(); return true; } if (cur) { close(); return true; } return false;
+    if (a) return false; if (!s) { const q = X.O()?.hit(ray); if (q) { station(q.f, q.item.id); return true; } } if (s) { cur = { f, key: s.key }; part = ''; pos = [0, 0]; hover(null); drawSpot(); X.wake(); return true; } if (cur) { close(); return true; } return false;
   }
+  function station(f, item) { if (placing) done(); cur = { f, item }; part = ''; pos = [0, 0]; hover(null); drawStation(); X.wake(); }
   addEventListener('keydown', (e) => { if (e.code !== 'KeyZ' || !(e.ctrlKey || e.metaKey) || e.shiftKey || X.dress() || document.querySelector('dialog[open]') || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || !undo.length) return; e.preventDefault(); back(); });
   return {
-    person(a) { if (placing) done(); const was = cur?.id; cur = { id: a.m.id }; if (was !== a.m.id) { part = part === 'look' ? part : ''; pos = [0, 0]; } drawPerson(); X.wake(); }, click, hover, hit, tick, lean, close, redraw, place, assign, back,
+    person(a) { if (placing) done(); const was = cur?.id; cur = { id: a.m.id }; if (was !== a.m.id) { part = part === 'look' ? part : ''; pos = [0, 0]; } drawPerson(); X.wake(); }, station, click, hover, hit, tick, lean, close, redraw, place, assign, back,
     esc() { if (placing) { done(); return true; } if (part) { part = ''; redraw(); return true; } if (cur) { close(); return true; } return false; },
-    live() { const a = cur && !part && !cur.key && byId.get(cur.id), k = a && [a.st, a.m.short, a.f].join(); if (a && k !== seen) { seen = k; drawPerson(); } }, snap, keep(s) { if (s && s !== snap()) { undo.push(s); redraw(); } }, get placing() { return placing; }, get kind() { return kind(); }, get undo() { return undo.length; },
+    live() { if (cur?.item) { const i = piece(); if (!i) return close(); if (sigOf(i).k !== seen) redraw(); return; } const a = cur && !part && !cur.key && byId.get(cur.id), k = a && [a.st, a.m.short, a.f].join(); if (a && k !== seen) { seen = k; drawPerson(); } }, snap, keep(s) { if (s && s !== snap()) { undo.push(s); redraw(); } }, get placing() { return placing; }, get open() { return !!cur; }, get kind() { return kind(); }, get undo() { return undo.length; },
   };
 }

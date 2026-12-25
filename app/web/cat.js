@@ -2,6 +2,7 @@
 // Sizes are metres. A piece stands with its middle on 0,0 and its front towards +z.
 import * as THREE from 'three';
 import { M, C, box, rbox, cyl, ball, mtx, rnd, loadModel } from './kit.js';
+import stations from './stations.js';
 
 export const DESK_Y = 0.735;
 const oak = (c = 0xc79a6b) => M('oak_veneer_01', 1.5, { color: c }), walnut = (c = 0x7d5338) => M('walnut_veneer', 1.5, { color: c });
@@ -34,7 +35,7 @@ function screenTex(kind, seed) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 export const SCR = {};
-const scr = (k, v) => {
+export const scr = (k, v) => {
   if (!SCR[k + v]) { const t = screenTex(k, v); SCR[k + v] = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.25 }); }
   return SCR[k + v];
 };
@@ -225,7 +226,10 @@ export const CAT = {
 };
 function espresso(b) { b.add(rbox(0.32, 0.4, 0.36, 0.02), C(0x2a2d31, 0.3, 0.6), 0, 0.2, -0.04).add(rbox(0.3, 0.12, 0.16, 0.02), steel(), 0, 0.33, 0.17).add(rbox(0.3, 0.03, 0.2, 0.01), steel(), 0, 0.02, 0.16).add(cyl(0.02, 0.02, 0.06, 10), black(), 0, 0.24, 0.18).add(cyl(0.035, 0.03, 0.07, 16), wht(), 0, 0.07, 0.18); }
 
-export const CATS = { work: ['ทำงาน', 'Work'], seat: ['ที่นั่ง', 'Seats'], table: ['โต๊ะ', 'Tables'], storage: ['ตู้และชั้น', 'Storage'], food: ['ครัวและกาแฟ', 'Kitchen and coffee'], plant: ['ต้นไม้', 'Plants'], light: ['โคมไฟ', 'Lights'], wall: ['ติดผนัง', 'On the wall'], decor: ['ตกแต่ง', 'Decor'], part: ['ผนังและประตู', 'Walls and doors'], spot: ['จุดของคน', 'Spots for people'], pack: ['ชุดเสริม', 'Packs'] };
+// work stations for AI jobs and more office and home things
+Object.assign(CAT, stations({ THREE, M, C, box, rbox, cyl, ball, rnd, DESK_Y, MUGS, BOOKS, CHAIRS, oak, steel, black, wht, glassM, lampM, keys, mug, books, top4, laptop }));
+
+export const CATS = { work: ['ทำงาน', 'Work'], 'ai-it': ['AI: ระบบและโค้ด', 'AI: systems and code'], 'ai-media': ['AI: วิดีโอและเสียง', 'AI: video and sound'], 'ai-design': ['AI: ออกแบบ', 'AI: design'], 'ai-plan': ['AI: เขียนและวางแผน', 'AI: writing and planning'], 'ai-serve': ['AI: บริการและธุรการ', 'AI: service and office'], home: ['บ้านและห้องน้ำ', 'Home and washroom'], seat: ['ที่นั่ง', 'Seats'], table: ['โต๊ะ', 'Tables'], storage: ['ตู้และชั้น', 'Storage'], food: ['ครัวและกาแฟ', 'Kitchen and coffee'], plant: ['ต้นไม้', 'Plants'], light: ['โคมไฟ', 'Lights'], wall: ['ติดผนัง', 'On the wall'], decor: ['ตกแต่ง', 'Decor'], part: ['ผนังและประตู', 'Walls and doors'], spot: ['จุดของคน', 'Spots for people'], pack: ['ชุดเสริม', 'Packs'] };
 
 // furniture from packs: "packid/itemid" (the pack was checked by the program before it comes here)
 export function addPacks(packs) {

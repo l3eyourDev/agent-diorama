@@ -8,6 +8,7 @@ mod notify;
 mod player;
 
 use agent_diorama::{
+    agentmap,
     chat::{self, Chat, Stop},
     data::{self, View},
     menu,
@@ -165,6 +166,7 @@ impl Office {
                     "status" => answer(self.status()),
                     "config" => answer(self.config()),
                     "music" => answer(self.music()),
+                    "agent" => answer(match self.agent_dir() { Some(d) => agentmap::peek(&d, std::time::Duration::from_millis(1200)), None => json!({"on": false}) }),
                     "lines" => self.lines(req.uri().query().unwrap_or("")),
                     "usage" | "activity" | "routines" | "skills" | "library" | "talk" => self.menu(call, req.uri().query().unwrap_or("")),
                     _ => reply(404, "text/plain", vec![]),
@@ -199,6 +201,11 @@ impl Office {
             (Some(b), Some(k)) => reply(200, k, b),
             _ => reply(404, "text/plain", vec![]),
         }
+    }
+
+    /// The folder for agent edits, only while the user has this switched on.
+    fn agent_dir(&self) -> Option<PathBuf> {
+        (self.store.get("settings.json")["agentMaps"] == true).then(|| self.store.dir.join("agent-maps"))
     }
 
     fn music_dir(&self) -> Option<PathBuf> {
@@ -291,12 +298,13 @@ impl Office {
                 }
                 self.store.put("settings.json", &json!(new))?;
             }
+            ("agent", "") => return agentmap::change(&self.agent_dir().ok_or("agent-off")?, &body),
             ("people", "") if body.is_object() => self.store.put("people.json", &body)?,
             ("places" | "maps", id) if !id.is_empty() && body.is_object() => self.store.put(&format!("{what}/{id}.json"), &body)?,
             ("places" | "maps", id) if !id.is_empty() && body.is_null() => self.store.remove(what, id)?,
             ("packs", id) if !id.is_empty() && body.is_null() => self.store.uninstall(id)?,
             ("folder", "") => {
-                let dir = match body["what"].as_str() { Some("packs") => self.store.dir.join("packs"), _ => self.store.dir.clone() };
+                let dir = match body["what"].as_str() { Some("packs") => self.store.dir.join("packs"), Some("agent") => self.agent_dir().ok_or("agent-off")?, _ => self.store.dir.clone() };
                 let tool = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
                 std::process::Command::new(tool).arg(dir).spawn().map_err(|e| e.to_string())?;
             }

@@ -11,16 +11,21 @@ const turn = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d 
 
 export function engine({ B, lift, changed }) {
   const jobs = [], run = []; let n = 0;
-  const calls = B.map(() => 0);
+  const calls = B.map(() => 0), play = [];               // play: agents on a break (life.js). Work always comes first
   const E = {
-    jobs, run, calls,
+    jobs, run, calls, play, taken: new Set(),
+    away: (a) => play.some((r) => r.a === a || r.b === a),
+    recall(a) { for (const r of play) if (r.a === a || r.b === a) r.stop = true; },
+    unplay(a) { for (const r of [...play]) if (r.a === a || r.b === a) { const i = play.indexOf(r), other = r.a === a ? r.b : r.a; play.splice(i, 1); r.gen.return(); if (other && other !== r.b) other.reset(); } },
+    calm() { for (const r of [...play]) { E.unplay(r.a); r.a.reset(); } },
     add(o) { const j = { id: o.id || 'x' + ++n, state: 'wait', t: Date.now(), ...o }; jobs.push(j); changed(); return j; },
     busy: (a) => run.some((r) => r.a === a || r.b === a),
     of: (a) => run.find((r) => r.a === a),
-    drop(a) { for (const r of [...run]) if (r.a === a || r.b === a) { r.gen.return(); run.splice(run.indexOf(r), 1); if (r.job) r.job.state = 'cancel'; if (r.a !== a) { r.a.reset(); } else if (r.b && r.b !== a) r.b.pose(0.6); } for (const j of jobs) if (j.state === 'wait' && (j.a === a || j.b === a)) j.state = 'cancel'; changed(); },
+    drop(a) { E.unplay(a); for (const r of [...run]) if (r.a === a || r.b === a) { r.gen.return(); run.splice(run.indexOf(r), 1); if (r.job) r.job.state = 'cancel'; if (r.a !== a) { r.a.reset(); } else if (r.b && r.b !== a) r.b.pose(0.6); } for (const j of jobs) if (j.state === 'wait' && (j.a === a || j.b === a)) j.state = 'cancel'; changed(); },
     update(dt) {
       clock += dt;
-      if (run.length < MAX) { const w = jobs.find((j) => j.state === 'wait' && !E.busy(j.a) && !E.busy(j.b) && j.a.p.ready && j.b.p.ready); if (w) start(w.a, w.b, trip(w), w); }
+      for (const j of jobs) if (j.state === 'wait') { E.recall(j.a); E.recall(j.b); }
+      if (run.length < MAX) { const w = jobs.find((j) => j.state === 'wait' && !E.busy(j.a) && !E.busy(j.b) && !E.away(j.a) && !E.away(j.b) && j.a.p.ready && j.b.p.ready); if (w) start(w.a, w.b, trip(w), w); }
       for (const r of [...run]) { let d; try { d = r.gen.next(dt).done; } catch (e) { console.error('trip', e); d = true; r.a.reset(); } if (d) { const i = run.indexOf(r); if (i >= 0) run.splice(i, 1); r.a.done(); r.b?.done(); changed(); } }
       if (jobs.length > 60) jobs.splice(0, jobs.length - 60);
     },
@@ -45,7 +50,7 @@ export function engine({ B, lift, changed }) {
     while (k < 1) { k = Math.min(1, k + (yield) / 0.95); const e = k * k * (3 - 2 * k); a.x = x0 + (h.x - x0) * e; a.z = z0 + (h.z - z0) * e; if (seat && h.chair !== undefined) B[a.f].chairs.set(h.chair, 0.42 * (1 - e)); a.sync(); }
   }
   // someone right in front on the same floor: wait a moment
-  const blocked = (a) => run.some(({ a: o }) => o !== a && o.at === a.at && !o.ride && Math.hypot(o.x - a.x, o.z - a.z) < 0.72 && Math.sin(a.face) * (o.x - a.x) + Math.cos(a.face) * (o.z - a.z) > 0.25 && Math.cos(o.face - a.face) > -0.3);
+  const blocked = (a) => [...run, ...play].some(({ a: o }) => o !== a && o.at === a.at && !o.ride && Math.hypot(o.x - a.x, o.z - a.z) < 0.72 && Math.sin(a.face) * (o.x - a.x) + Math.cos(a.face) * (o.z - a.z) > 0.25 && Math.cos(o.face - a.face) > -0.3);
   function* walk(a, pts) {
     const c = curve(pts); let s = 0, v = 0, hold = 0; if (c.len < 0.03) return; const vm = a.p.speed * 1.08; const [, , y0] = at(c, 0.05); if (Math.abs(turn(0, y0 - a.face, 1)) > 1.6) yield* face(a, y0, 0.32);
     while (s < c.len - 0.004) { const dt = yield; let g = Math.min(vm, Math.sqrt(2 * 2.4 * (c.len - s)) + 0.08); if (hold < 2.5 && blocked(a)) { g = 0; hold += dt; } v += Math.max(-5 * dt, Math.min(2.6 * dt, g - v)); const d = Math.min(c.len - s, v * dt); s += d; const [x, z, y] = at(c, s); a.x = x; a.z = z; a.face = turn(a.face, y, dt * 8); a.p.dist += d; a.p.wt = Math.min(1, v / 0.7); a.sync(); }
@@ -85,13 +90,14 @@ export function engine({ B, lift, changed }) {
     const a = j.a; let b = j.b; a.trip = j; try {
       yield; set(j, 'walk'); a.replan(); yield* standUp(a); a.p.play(['idle_neutral_01'], 0.4); a.folder(true); tell(a, b, j, 5);
       for (let q = j; q; ) {                    // more work from the same sender: go straight on
-        yield* visit(a, q.b, q); const r = run.find((x) => x.a === a), was = q.b; const next = jobs.find((x) => x.state === 'wait' && x.a === a && (x.b === was || !E.busy(x.b)) && x.b.p.ready);
+        yield* visit(a, q.b, q); const r = run.find((x) => x.a === a), was = q.b; const next = jobs.find((x) => x.state === 'wait' && x.a === a && (x.b === was || !E.busy(x.b)) && !E.away(x.b) && x.b.p.ready);
         if (next && next.b !== was) { yield* unlisten(was); was.done(); r.b = next.b; r.job = a.trip = next; a.folder(true); q = next; } else { if (next) { next.state = 'sent'; next.doneAt = Date.now(); changed(); } q = null; b = was; }
       }
       const r = run.find((x) => x.a === a); yield* unlisten(b); b.done(); if (r) r.b = null; a.trip = null; a.back = true; changed(); a.replan(true); if (a.at !== a.f) yield* ride(a, a.f); yield* to(a, standAt(a.home)); yield* sitDown(a);
     } finally { free(a); a.folder(false); a.trip = null; a.back = false; }
   }
   function* relocate(a) { try { yield; yield* standUp(a); a.replan(true); a.p.play(['idle_neutral_01'], 0.4); yield* to(a, standAt(a.home)); yield* sitDown(a); } finally { free(a); } }
+  E.tools = { standUp, sitDown, to, face, listen, unlisten };
   return E;
 }
 export const yOf = (f) => f * FH + FY;

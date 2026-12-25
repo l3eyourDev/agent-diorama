@@ -9,7 +9,7 @@ export const SKY = ['auto', 'clear', 'cloudy', 'rain', 'storm', 'fog', 'snow']; 
 export async function loadCfg() { Object.assign(cfg, await ask('/api/config')); for (const k of ['settings', 'people', 'places', 'maps']) if (!cfg[k] || typeof cfg[k] !== 'object' || Array.isArray(cfg[k])) cfg[k] = {}; if (!Array.isArray(cfg.packs)) cfg.packs = []; setLang(cfg.settings.lang); }
 export const set = (o) => { Object.assign(cfg.settings, o); return ask('/api/settings', cfg.settings); };
 export const setPeople = () => ask('/api/people', cfg.people);
-export const mapId = () => { const m = cfg.settings.map; return typeof m === 'string' && (cfg.maps[m] || ['tower', 'open', 'cafe', 'studio'].includes(m)) ? m : 'tower'; };
+export const mapId = () => { const m = cfg.settings.map; return typeof m === 'string' && (cfg.maps[m] || ['tower', 'open', 'cafe', 'studio', 'aioffice'].includes(m)) ? m : 'tower'; };
 export const places = (id = mapId()) => { const p = (cfg.places[id] = cfg.places[id] && typeof cfg.places[id] === 'object' ? cfg.places[id] : {}); p.sections = p.sections || {}; p.agents = p.agents || {}; return p; };
 export const setPlaces = (id = mapId()) => ask('/api/places/' + id, places(id));
 export const setMap = (m, id = mapId()) => { if (m) cfg.maps[id] = m; else delete cfg.maps[id]; return ask('/api/maps/' + id, m); };
